@@ -1902,6 +1902,7 @@ function NuclidePicker({ initial, language, apply, dismiss }: {
   const [query, setQuery] = useState("");
   const [catalogView, setCatalogView] = useState<CatalogView>("table");
   const t = (ja: string, en: string) => localize(language, ja, en);
+  const locale = language === "ja" ? "ja-JP" : "en-US";
   const presetKey = preset.key;
   const seriesKey = preset.series;
   const series = SERIES_OPTIONS.find(item => item.key === seriesKey)!;
