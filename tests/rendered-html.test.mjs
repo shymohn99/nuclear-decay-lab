@@ -42,10 +42,10 @@ test("server-renders the visual-first four-Lab index", async () => {
 
 test("server-renders every Foundation Lab route and migration route", async () => {
   const routes = [
-    ["/labs/decay", /particle-svg/, /SIMULATOR/, /<title>Decay Lab \| Phenomena<\/title>/],
+    ["/labs/decay", /particle-svg/, /核種を変更/, /<title>Decay Lab \| Phenomena<\/title>/],
     ["/labs/atlas", /MAP \/ SELECTION/, /atlas-nuclide-search/, /<title>Nuclide Atlas \| Phenomena<\/title>/],
-    ["/labs/detector", /RELATIVE EXPECTATION/, /GM/, /<title>Detector Lab \| Phenomena<\/title>/],
-    ["/labs/pulse", /EVENT STREAM/, /Pulse Lab/, /<title>Pulse Lab \| Phenomena<\/title>/],
+    ["/labs/detector", /検出器の比較/, /GM/, /<title>Detector Lab \| Phenomena<\/title>/],
+    ["/labs/pulse", /直近のイベント/, /Pulse Lab/, /<title>Pulse Lab \| Phenomena<\/title>/],
     ["/decay", /Decay Lab has moved/, /Open Decay Lab/, /<title>Decay Lab \| Phenomena<\/title>/],
     ["/about", /MODEL INDEX/, /大学教育のためのモデルです。/, /<title>About the models \| Phenomena<\/title>/],
   ];
@@ -190,10 +190,10 @@ test("ships a typed registry, common state primitives, and bounded science model
   assert.match(pulse, /restoreOnMount=\{!requestedRouteSource\}/);
   assert.match(decay, /restoreOnMount=\{!requestedRoutePreset\}/);
   for (const lab of [detector, pulse, decay]) assert.match(lab, /experimentProvenanceRows/);
-  assert.match(detector, /SHAREABLE SOURCE/);
+  assert.match(detector, /<Workbench type="detector"/);
   assert.match(detector, /relativeVariationIndexPercent/);
   assert.doesNotMatch(detector, /√N/);
-  assert.match(pulse, /SHAREABLE SOURCE/);
+  assert.match(pulse, /<Workbench type="pulse"/);
   assert.match(detector, /\/labs\/pulse\?source=\$\{source\.id\}/);
   assert.match(pulse, /\/labs\/detector\?source=\$\{source\.id\}/);
   assert.match(pulse, /role="status"/);

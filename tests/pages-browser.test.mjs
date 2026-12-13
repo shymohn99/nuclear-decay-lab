@@ -208,7 +208,7 @@ scenario("Atlas notation, pagination, map zoom, family navigation and transfer t
   }
   await el(".related-lab-links a").click();
   await p.locator('.inline-atlas[href*="Cs-137"]').waitFor();
-  assert.match(await el(".nuclide-select[aria-pressed=true]").innerText(), /137/);
+  assert.match(await el(".change-nuclide").innerText(), /137/);
 });
 
 scenario("I-131 field, transport, numeric bounds, replay, chart, copy, CSV and saved settings", "/labs/decay/?nuclide=I-131", async (p, el) => {
@@ -263,6 +263,12 @@ scenario("I-131 field, transport, numeric bounds, replay, chart, copy, CSV and s
 });
 
 scenario("Decay map, keyboard selection, all chains, related nuclides and response controls", "/labs/decay/?nuclide=U-238", async (p, el) => {
+  const choose = () => el(".change-nuclide").click();
+  const apply = async () => {
+    await el(".picker-apply").click();
+    await p.locator(".nuclide-picker").waitFor({ state: "detached" });
+  };
+  await choose();
   await el(".catalog-view-toggle button", 1).click();
   const map = el("svg.nuclide-map");
   const initial = await map.getAttribute("viewBox");
@@ -271,14 +277,20 @@ scenario("Decay map, keyboard selection, all chains, related nuclides and respon
   await map.press("0");
   assert.equal(await map.getAttribute("viewBox"), initial);
   await el('.nuclide-map-node[tabindex="0"]').press("ArrowRight");
+  assert.notEqual(await el(".picker-actions b").textContent(), "U-238");
+  assert.equal(new URL(p.url()).searchParams.get("nuclide"), "U-238");
+  await apply();
   assert.notEqual(new URL(p.url()).searchParams.get("nuclide"), "U-238");
-  await el(".catalog-view-toggle button").click();
+  await choose();
   await el(".series-tabs button").click();
+  await apply();
   const chain = el(".simulation-mode-toggle button", 1);
   assert.ok(await chain.isDisabled());
   for (const [i, first] of ["U-238", "Th-232", "U-235"].entries()) {
+    await choose();
     await el(".series-tabs button", i + 1).click();
     await el(".nuclide-table button", 1).click();
+    await apply();
     await chain.click();
     assert.equal(new URL(p.url()).searchParams.get("nuclide"), first);
     await pressEach(p, ".chain-rate-selector button", 2);
@@ -286,7 +298,9 @@ scenario("Decay map, keyboard selection, all chains, related nuclides and respon
     await el(".chain-track").press("Home");
     await el(".simulation-mode-toggle button").click();
   }
+  await choose();
   await el(".series-tabs button", 1).click();
+  await apply();
   await el("#genealogy button.genealogy-node:not(.is-root)").click();
   assert.notEqual(new URL(p.url()).searchParams.get("nuclide"), "U-238");
   await pressEach(p, "#detector-lab .detector-options button", 3);
@@ -477,3 +491,60 @@ scenario("Blocked browser storage reports the failure without breaking the exper
   await el(".pulse-actions button", 1).click();
   assert.equal(await el("progress").evaluate(node => node.value), 1);
 });
+
+scenario("Mobile observation, guide, preview, cancellation, confirmation and section links", "/labs/decay/?nuclide=I-131", async (p, el) => {
+  await el('.inline-atlas[href*="I-131"]').waitFor();
+  const field = await el(".field-stage canvas").boundingBox();
+  const controls = await el(".field-mobile-actions button").boundingBox();
+  console.log("Mobile field", field, "pause", controls);
+  assert.ok(field.y > 0 && field.y + field.height <= 844);
+  assert.ok(controls.y + controls.height <= 844);
+  await el(".open-guide").click();
+  await el(".quick-guide[open]").waitFor();
+  assert.equal(await p.locator(".quick-guide ol li").count(), 3);
+  await p.keyboard.press("Escape");
+  await el(".change-nuclide").click();
+  const before = await el(".field-caption b").textContent();
+  await el("#picker-query").fill("ウラン238");
+  await el(".picker-matches button").click();
+  assert.equal(await el(".picker-actions b").textContent(), "U-238");
+  assert.equal(await el(".field-caption b").textContent(), before);
+  await p.keyboard.press("Escape");
+  await p.locator(".nuclide-picker").waitFor({ state: "detached" });
+  assert.equal(new URL(p.url()).searchParams.get("nuclide"), "I-131");
+  await el(".change-nuclide").click();
+  await el("#picker-query").fill("137Cs");
+  await el("#picker-query").press("Enter");
+  await el(".picker-apply").click();
+  await el('.inline-atlas[href*="Cs-137"]').waitFor();
+  await pressEach(p, ".speed-presets button", 4);
+  await el('.decay-index a[href="#observation"]').click();
+  await el('.decay-index a[href="#observation"][aria-current="location"]').waitFor();
+}, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+scenario("Mobile Detector and Pulse retain input when toggling between results and settings", "/labs/detector/", async (p, el) => {
+  for (const lab of ["detector", "pulse"]) {
+    if (lab === "pulse") await open(p, "/labs/pulse/");
+    const toggle = el(".settings-toggle");
+    const form = el(".settings-pane");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.ok(!await form.isVisible());
+    const graphic = await el(lab === "pulse" ? ".pulse-spectrum svg" : ".apparatus-view svg").boundingBox();
+    console.log("First view", lab, graphic);
+    assert.ok(graphic.y < 844);
+    await toggle.tap();
+    assert.ok(await form.isVisible());
+    const choice = el(".source-options button", 1);
+    await choice.tap();
+    assert.equal(new URL(p.url()).searchParams.get("source"), "cobalt-60");
+    await el(".settings-done").tap();
+    assert.ok(!await form.isVisible());
+    await toggle.tap();
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    await p.keyboard.press("Escape");
+    assert.ok(!await form.isVisible());
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
+  }
+  await el(".pulse-actions button", 1).tap();
+  assert.equal(await el("progress").evaluate(e => e.value), 1);
+}, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

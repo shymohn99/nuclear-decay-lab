@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "../../components/LabTools";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LabLayout, LabStateTools, usePhenomenaLanguage } from "../../components/PhenomenaShell";
 import { readExperimentQuery, replaceExperimentQuery, translate } from "../../lib/experiment";
@@ -112,17 +113,17 @@ export default function NuclideAtlasPage() {
   return (
     <LabLayout lab={atlasLab} language={language} onLanguageChange={setLanguage}>
       <section className="atlas-workbench" aria-labelledby="atlas-workbench-title">
-        <div className="section-heading">
-          <div><p className="eyebrow">MAP / SELECTION</p><h2 id="atlas-workbench-title">{translate(language, "核種地図", "Nuclide map")}</h2></div>
-          <p>{t("元素名や記号、質量数、壊変の種類で検索できます。地図の点や検索結果を選ぶと、下に親子関係と関連する実験が表示されます。", "Search by element, mass or decay mode. Select a point or search result to see its family and related experiments below.")}</p>
-        </div>
-        <div className="atlas-grid">
+        <div className="visually-hidden"><span>MAP / SELECTION</span><h2 id="atlas-workbench-title">{t("核種地図", "Nuclide map")}</h2></div>
+        <div className="atlas-grid" data-filtered={Boolean(normalizedSearchQuery)}>
           <div className="atlas-controls">
             <div className="atlas-search">
-              <label htmlFor="atlas-nuclide-search">{translate(language, "核種を検索", "Search a nuclide")}</label>
-              <form onSubmit={(event) => {
+              <label className="panel-title" htmlFor="atlas-nuclide-search"><Icon name="search"/>{t("核種を検索", "Search nuclides")}<small>{MAP_RADIONUCLIDES.length} {t("核種", "records")}</small></label>
+              <form role="search" onSubmit={(event) => {
                 event.preventDefault();
-                if (visibleCandidates[0] && normalizedSearchQuery) selectRecord(visibleCandidates[0]);
+                if (visibleCandidates[0] && normalizedSearchQuery) {
+                selectRecord(visibleCandidates[0]);
+                event.currentTarget.querySelector("input")?.blur();
+              }
               }}>
                 <input id="atlas-nuclide-search" type="search" value={searchQuery}
                   onChange={event => { setSearchQuery(event.target.value); setPage(0); }}
@@ -161,14 +162,16 @@ export default function NuclideAtlasPage() {
             </div>}
             <a className="atlas-selection" href="#atlas-inspector-title">
               <span>{t("選択中", "Selected")}</span><b>{selectedCode}</b>
-              <span>{t("系譜を見る ↓", "Family ↓")}</span>
+              <span>{t("系譜を見る", "Family")} <Icon name="down"/></span>
             </a>
             <div className="atlas-view-toggle" role="group" aria-label={translate(language, "Atlasの表示", "Atlas view")}>
               <button type="button" aria-pressed={state.view === "map"} onClick={() => setState((current) => ({ ...current, view: "map" }))}>{translate(language, "地図", "Map")}</button>
               <button type="button" aria-pressed={state.view === "table"} onClick={() => setState((current) => ({ ...current, view: "table" }))}>{translate(language, "代表核種", "Featured")}</button>
             </div>
             <LabStateTools lab={atlasLab} language={language} state={state} onRestore={restoreState} restoreOnMount={!requestedRouteRecord} />
-            <p className="atlas-count">{MAP_RADIONUCLIDES.length.toLocaleString()} {translate(language, "件の主分岐レコード", "principal-branch records")}</p>
+            <Link className="atlas-observe" href={`/labs/decay?nuclide=${encodeURIComponent(selectedCode)}`}>
+                {t(`${selectedCode} の壊変を観察`, `Observe ${selectedCode} decay`)}<Icon name="next"/>
+              </Link>
           </div>
 
           {state.view === "map" ? (
@@ -182,7 +185,7 @@ export default function NuclideAtlasPage() {
       </section>
 
       <section className="atlas-inspector" aria-labelledby="atlas-inspector-title">
-        <div className="section-heading"><div><p className="eyebrow">NUCLIDE / GENEALOGY</p><h2 id="atlas-inspector-title">{nuclideLabel(selected[0], selected[1])}</h2></div><p>{translate(language, "代表分岐と、同じカタログから得られる近傍の祖先を表示します。", "Inspect the principal branch and nearby ancestors available in the same catalog.")}</p></div>
+        <div className="section-heading"><div><p className="eyebrow">NUCLIDE / GENEALOGY</p><h2 id="atlas-inspector-title" tabIndex={-1}>{nuclideLabel(selected[0], selected[1])}</h2></div><p>{translate(language, "代表分岐と、同じカタログから得られる近傍の祖先を表示します。", "Inspect the principal branch and nearby ancestors available in the same catalog.")}</p></div>
         <div className="atlas-inspector-grid">
           <article className="nuclide-card current"><span>{translate(language, "親核種", "PARENT")}</span><strong>{nuclideLabel(selected[0], selected[1])}</strong><p>Z {selected[2]} / N {selected[1] - selected[2]}</p><small>T½ {halfLifeLabel(selected[7], selected[8], language)}</small></article>
           <div className="nuclide-arrow"><span>{decayLabel(selected[9], language)}</span><b>→</b><small>{(selected[10] * 100).toFixed(selected[10] < 0.9995 ? 2 : 0)}%</small></div>

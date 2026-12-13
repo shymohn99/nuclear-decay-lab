@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "./LabTools";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clearExperimentState, experimentStorageKey, loadExperimentState, saveExperimentState, translate } from "../lib/experiment";
 import { LAB_REGISTRY, labPath, localize, type LabManifest, type Language } from "../lib/labs";
@@ -290,33 +291,76 @@ export function LabStateTools<T>({ lab, language, state, onRestore, restoreOnMou
   );
 }
 
-export function LabLayout({ lab, language, onLanguageChange, children }: Readonly<{
+const guides = {
+  decay: [
+    ["放射性壊変を観察し、半減期ごとに残る原子核の数を比べます。", "Watch nuclei decay and compare how many remain after each half-life."],
+    ["「核種を変更」で調べたい核種を選びます。粒子の色が変わると、壊変が起きた印です。", "Choose a nuclide. A dot changes color when its nucleus decays."],
+    ["「1 T½」で半減期が1回経過した時点に移動します。親核種はいくつ残りましたか？", "Select 1 T½ to pause after one half-life. How many parent nuclei remain?"],
+    ["グラフで理論曲線と比べます。リセットで別の試行、同じシードで再生すると同じ試行を観察できます。", "Compare your run with the theory curve. Reset for a new trial or replay the same seed."],
+  ],
+  atlas: [
+    ["核種を検索して、壊変の前後のつながりをたどります。", "Find a nuclide and trace its parent and daughter."],
+    ["元素名、記号、壊変の種類から検索します。例は「ウラン238」「131I」「β⁻」です。", "Search by element, symbol or decay mode, such as Uranium-238, 131I or β⁻."],
+    ["地図の点を選び、＋で周辺を拡大します。横軸は中性子数、縦軸は陽子数です。", "Choose a point and zoom in with +. The axes show neutron and proton counts."],
+    ["「系譜を見る」で親核種や娘核種をたどり、選択した核種をDecay Labで観察できます。", "Open Family to explore related nuclides, then take your selection to Decay Lab."],
+  ],
+  detector: [
+    ["条件を変えながら、3種類の検出器の反応を比較します。", "Compare three detectors as you change the experiment settings."],
+    ["代表核種と検出器を選ぶと、選択した装置の値が表示されます。", "Choose a source and detector to see its response."],
+    ["距離や遮蔽材を一つずつ変え、棒の長さと数値の変化を観察します。", "Change distance or material one at a time and watch the numerical response."],
+    ["比較グラフの行から検出器を切り替えられます。数値は教育用の相対値です。", "Select a comparison bar to switch detectors. These are relative model values."],
+  ],
+  pulse: [
+    ["イベントを積み重ねて、スペクトルのピークが現れる様子を観察します。", "See peaks emerge as the spectrum fills one event at a time."],
+    ["「蓄積を開始」で再生します。「1件進める」でイベントを個別に確認できます。", "Start accumulation or step through individual events."],
+    ["スペクトルの棒を選ぶと、そのエネルギー区間の件数を確認できます。", "Select a bar to inspect the count in that energy bin."],
+    ["検出器や分解能を変えて、ピークの広がりを比べます。条件を変えると新しい試行になります。", "Change the detector or resolution to start a new trial and compare peak widths."],
+  ],
+} as const;
+
+export function LabTitle({ lab, language, onGuideChange }: { lab: LabManifest; language: Language; onGuideChange?: (open: boolean) => void }) {
+  const guide = useRef<HTMLDialogElement>(null);
+  const copy = guides[lab.id];
+  const t = (ja: string, en: string) => translate(language, ja, en);
+  return <section className="lab-intro" aria-labelledby="page-title">
+    <div className="intro-heading">
+      <h1 id="page-title">{localize(language, lab.title)}</h1>
+      <span className="lab-index">LAB {lab.labNumber}</span>
+    </div>
+    <p>{t(copy[0][0], copy[0][1])}</p>
+    <div className="intro-actions">
+      <Link href="/#labs" className="all-labs"><Icon name="grid"/>{t("実験一覧", "All labs")}</Link>
+      <button type="button" className="open-guide" aria-haspopup="dialog" onClick={() => { guide.current?.showModal(); onGuideChange?.(true); }}>
+        <Icon name="help"/>{t("使い方", "How to use")}
+      </button>
+    </div>
+    <dialog className="lab-dialog quick-guide" ref={guide} aria-labelledby="guide-title" onClose={() => onGuideChange?.(false)}
+      onClick={e => { if (e.target === e.currentTarget) guide.current?.close(); }}>
+      <div className="guide-inner">
+        <header><h2 id="guide-title">{localize(language, lab.title)} {t("の使い方", "guide")}</h2>
+          <button className="dialog-close" type="button" aria-label={t("閉じる", "Close")} onClick={() => guide.current?.close()}><Icon name="close"/></button>
+        </header>
+        <ol>{copy.slice(1).map(([ja, en], i) => <li key={en}><span>0{i + 1}</span>{t(ja, en)}</li>)}</ol>
+        <LabMeta lab={lab} language={language}/>
+        <Link href={"/about#" + lab.id}>{t("モデルの詳細と出典", "Model and sources")} <Icon name="next"/></Link>
+      </div>
+    </dialog>
+  </section>;
+}
+
+export function LabLayout({ lab, language, onLanguageChange, onGuideChange, children }: Readonly<{
+  onGuideChange?: (open: boolean) => void;
   lab: LabManifest;
   language: Language;
   onLanguageChange: (next: Language) => void;
   children: ReactNode;
 }>) {
   return (
-    <div className="phenomena-app">
+    <div className="phenomena-app lab-page" data-lab={lab.id}>
       <a className="skip-link" href="#lab-main">{translate(language, "本文へ移動", "Skip to lab content")}</a>
       <PhenomenaHeader language={language} onLanguageChange={onLanguageChange} currentLab={lab} />
       <main id="lab-main" tabIndex={-1}>
-        <section className="lab-hero">
-          <div className="lab-hero-index"><span>LAB</span><strong>{lab.labNumber}</strong><small>{localize(language, lab.collection)}</small></div>
-          <div className="lab-hero-copy">
-            <p className="eyebrow">{localize(language, lab.discipline)}</p>
-            <h1>{localize(language, lab.title)}</h1>
-            <p className="lab-hero-summary">{localize(language, lab.summary)}</p>
-            <p className="lab-hero-description">{localize(language, lab.description)}</p>
-          </div>
-          <aside className="lab-hero-context">
-            <div className="lab-hero-mode">
-              <span>OBSERVATION MODE</span>
-              <strong>{translate(language, "操作可能な教育モデル", "Interactive teaching model")}</strong>
-            </div>
-            <LabMeta lab={lab} language={language} />
-          </aside>
-        </section>
+        <LabTitle lab={lab} language={language} onGuideChange={onGuideChange} />
         {children}
         <ModelDisclosure lab={lab} language={language} />
         <SafetyNote lab={lab} language={language} />

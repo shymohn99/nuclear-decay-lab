@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./visual.css";
+import "./instruments.css";
 import { siteBasePath, siteOrigin, socialImagePath } from "./lib/site";
 const title = "Phenomena | Foundation v1";
 const description =

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "./components/LabTools";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type PointerEvent } from "react";
 import { PhenomenaHeader, usePhenomenaLanguage } from "./components/PhenomenaShell";
@@ -122,8 +123,8 @@ export default function PhenomenaHome() {
     <div className="phenomena-app phenomena-home home-index">
       <a className="skip-link" href="#labs">{translate(language, "Labを選ぶ", "Skip to labs")}</a>
       <PhenomenaHeader language={language} onLanguageChange={setLanguage}>
-        <a href="#labs">Labs</a>
-        <Link href="/about">About</Link>
+        <a href="#labs">{translate(language, "実験一覧", "Labs")}</a>
+        <Link href="/about">{translate(language, "モデル解説", "About")}</Link>
         <a href="https://shymohn99.github.io/portfolio/">Portfolio <span aria-hidden="true">↗</span></a>
       </PhenomenaHeader>
 
@@ -137,7 +138,7 @@ export default function PhenomenaHome() {
               {translate(language, "4つの実験で、目に見えない現象を観察しよう。", "Explore invisible phenomena in four interactive labs.")}
             </p>
             <Link className="first-lab" href="/labs/decay">
-              {translate(language, "壊変を観察する", "Try Decay Lab")}
+              {translate(language, "壊変実験を始める", "Start Decay Lab")}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <path d="M4 12h16m-7-7 7 7-7 7" />
               </svg>
@@ -185,17 +186,18 @@ export default function PhenomenaHome() {
                     <button
                       className="home-lab-card__preview-trigger"
                       type="button"
-                      aria-label={`${localize(language, lab.title)} — ${translate(language, "プレビューを起動", "Wake preview")}`}
+                      aria-label={`${localize(language, lab.title)} — ${translate(language, "プレビューを再生", "Wake preview")}`}
                       onFocus={() => setActiveLab(lab.id)}
                       aria-pressed={pinnedLab === lab.id}
-                  onClick={() => {
-                    setActiveLab(null);
-                    setPinnedLab(pinnedLab === lab.id ? null : lab.id);
-                  }}
-                  onKeyDown={event => {
-                    if (event.key === "Escape") { setActiveLab(null); setPinnedLab(null); }
-                  }}
-                    />
+                      title={pinnedLab === lab.id ? translate(language, "プレビューを停止", "Stop preview") : translate(language, "プレビューを再生", "Play preview")}
+                      onClick={() => {
+                        setActiveLab(null);
+                        setPinnedLab(pinnedLab === lab.id ? null : lab.id);
+                      }}
+                      onKeyDown={event => {
+                        if (event.key === "Escape") { setActiveLab(null); setPinnedLab(null); }
+                      }}
+                    ><Icon name={pinnedLab === lab.id ? "pause" : "play"} /></button>
                   </figure>
                   <div className="home-lab-card__body">
                     <h3>{localize(language, lab.title)}</h3>
@@ -210,7 +212,7 @@ export default function PhenomenaHome() {
                     href={labPath(lab)}
                     aria-label={`${localize(language, lab.title)} — ${translate(language, "Labを開く", "Open lab")}`}
                   >
-                    <span>{translate(language, "Labを開く", "Open lab")}</span>
+                    <span>{translate(language, "実験を開く", "Open lab")}</span>
                     <b aria-hidden="true">↗</b>
                   </Link>
                 </article>

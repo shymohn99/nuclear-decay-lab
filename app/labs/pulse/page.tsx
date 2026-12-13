@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Workbench, Icon } from "../../components/LabTools";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LabLayout, LabStateTools, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
 import { downloadCsv, experimentProvenanceRows, readExperimentQuery, replaceExperimentQuery, translate } from "../../lib/experiment";
@@ -41,6 +42,7 @@ export default function PulseLabPage() {
   }, []);
   const [shown, setShown] = useState(0);
   const [running, setRunning] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const reducedMotion = useReducedMotion();
   const restoreState = useCallback((next: PulseState, automatic = false) => {
     if (!next || typeof next !== "object") return;
@@ -88,12 +90,12 @@ export default function PulseLabPage() {
   const complete = shown >= total;
   const active = running && !complete;
   useEffect(() => {
-    if (!active) return;
+    if (!active || guideOpen) return;
     const timer = window.setInterval(() => {
       setShown(current => reducedMotion ? total : Math.min(total, current + state.eventsPerTick));
     }, 36);
     return () => window.clearInterval(timer);
-  }, [active, reducedMotion, total, state.eventsPerTick]);
+  }, [active, guideOpen, reducedMotion, total, state.eventsPerTick]);
 
   const source = run.source;
   const detector = DETECTOR_MODELS[state.detector];
@@ -113,15 +115,14 @@ export default function PulseLabPage() {
         : translate(language, "イベントの蓄積を開始できます。", "Ready to start accumulation.");
 
   return (
-    <LabLayout lab={pulseLab} language={language} onLanguageChange={setLanguage}>
+    <LabLayout lab={pulseLab} language={language} onLanguageChange={setLanguage} onGuideChange={setGuideOpen}>
       <section className="pulse-workbench" aria-labelledby="pulse-workbench-title">
-        <div className="section-heading">
-          <div><p className="eyebrow">EVENTS / SPECTRUM</p><h2 id="pulse-workbench-title">{translate(language, "パルスを蓄積する", "Accumulate pulses")}</h2></div>
-          <p>{translate(language, "イベントは同じseedなら同じ順序で再現されます。エネルギー軸は教育用の代表値で、核種同定には使えません。", "Events reproduce in the same order for the same seed. The energy axis uses representative teaching values and cannot identify nuclides.")}</p>
-        </div>
-        <div className="pulse-workbench-grid">
-          <form className="pulse-form" onSubmit={(event) => event.preventDefault()}>
-            <fieldset><legend>{translate(language, "代表核種", "Representative nuclide")}</legend><div className="source-options">{PULSE_SOURCES.map((item) => <button type="button" key={item.id} aria-pressed={state.sourceId === item.id} onClick={() => selectSource(item.id)}><strong>{localize(language, item.label)}</strong><small>{item.peaks.map((peak) => `${peak.energyKeV} keV`).join(" / ")}</small></button>)}</div><p className="route-condition"><span>SHAREABLE SOURCE</span><code>?source={state.sourceId}</code><small>{translate(language, "核種・検出器・測定時間を次の実験に引き継げます。", "The next lab keeps the source, detector and duration.")}</small></p></fieldset>
+        <div className="visually-hidden"><h2 id="pulse-workbench-title">{translate(language, "パルスを蓄積する", "Accumulate pulses")}</h2></div>
+        <Workbench type="pulse" language={language}
+          summary={`${localize(language, source.label)} · ${detector.shortName} · ${state.measurementSeconds} ${translate(language, "秒", "s")}`}
+          notice={translate(language, "条件と乱数シードが同じなら、イベントの順序も同じになります。エネルギー軸は教育用の代表値で、核種同定には使えません。", "Events reproduce in the same order for the same seed. The energy axis uses representative teaching values and cannot identify nuclides.")}
+          settings={<>
+            <fieldset><legend>{translate(language, "代表核種", "Representative nuclide")}</legend><div className="source-options">{PULSE_SOURCES.map((item) => <button type="button" key={item.id} aria-pressed={state.sourceId === item.id} onClick={() => selectSource(item.id)}><strong>{localize(language, item.label)}</strong><small>{item.peaks.map((peak) => `${peak.energyKeV} keV`).join(" / ")}</small></button>)}</div></fieldset>
             <fieldset><legend>{translate(language, "検出器の性質", "Detector characteristic")}</legend><div className="pulse-detector-options">{(Object.keys(DETECTOR_MODELS) as DetectorKey[]).map((key) => { const item = DETECTOR_MODELS[key]; return <button type="button" key={key} aria-pressed={state.detector === key} onClick={() => updateSettings({ ...state, detector: key })}><span>{item.shortName}</span><strong>{localize(language, item.name)}</strong><small>{item.resolutionFwhmPercent}% FWHM</small></button>; })}</div></fieldset>
             <label className="pulse-range"><span>{translate(language, "測定時間", "Measurement time")}<output>{state.measurementSeconds} {translate(language, "秒", "s")}</output></span><input aria-label={translate(language, "測定時間", "Measurement time")} type="range" min="1" max="60" step="1" value={state.measurementSeconds} onChange={(event) => updateSettings({ ...state, measurementSeconds: Number(event.target.value) })} /></label>
             <label className="pulse-range"><span>{translate(language, "背景", "Background")}<output>{state.backgroundRelativePerSecond.toFixed(1)} {translate(language, "相対イベント/秒", "relative events/s")}</output></span><input aria-label={t("背景", "Background")} type="range" min="0" max="12" step="0.5" value={state.backgroundRelativePerSecond} onChange={(event) => setState((current) => ({ ...current, backgroundRelativePerSecond: Number(event.target.value) }))} /></label>
@@ -145,10 +146,12 @@ export default function PulseLabPage() {
               updateSettings(defaultState); setRunning(false); setShown(0);
             }}>{t("初期条件に戻す", "Reset settings")}</button>
             <LabStateTools lab={pulseLab} language={language} state={state} onRestore={restoreState} restoreOnMount={!requestedRouteSource} />
-          </form>
-
-          <div className="pulse-console">
-            <div className="pulse-console-header"><div><span>RUN / {source.id.toUpperCase()}</span><strong>{localize(language, source.label)}</strong></div><div><span>SEED</span><strong>{state.seed}</strong></div></div>
+          </>}>
+            <div className="pulse-console-header">
+            <div><span>{t("観測中の核種", "Source")}</span><strong>{localize(language, source.label)}</strong></div>
+            <div><span>{detector.shortName} · {state.measurementSeconds} {t("秒", "s")}</span>
+              <strong>{Math.round(shown / Math.max(1, total) * 100)}%</strong></div>
+          </div>
             <div className="pulse-progress">
               <span>{shown.toLocaleString()} / {total.toLocaleString()} {t("イベント", "events")}</span>
               <progress aria-label={t("蓄積状況", "Progress")} max={Math.max(1, total)} value={shown} />
@@ -157,7 +160,7 @@ export default function PulseLabPage() {
               <button type="button" onClick={() => {
                 if (complete) setShown(0);
                 setRunning(!active);
-              }}>{active ? t("一時停止", "Pause") : complete ? t("もう一度再生", "Replay") :
+              }}><Icon name={active ? "pause" : complete ? "reset" : "play"}/>{active ? t("一時停止", "Pause") : complete ? t("もう一度再生", "Replay") :
                   shown ? t("再開", "Resume") : t("蓄積を開始", "Start accumulation")}</button>
               <button type="button" disabled={complete || active} onClick={() => setShown(n => Math.min(total, n + 1))}>{t("1件進める", "Step one")}</button>
               <button type="button" disabled={complete} onClick={() => { setRunning(false); setShown(total); }}>{t("全件表示", "Show all")}</button>
@@ -168,11 +171,10 @@ export default function PulseLabPage() {
               <span>{t("信号", "Signal")} <b>{signals}</b>　{t("背景", "Background")} <b>{visibleEvents.length - signals}</b></span>
             </div>
             <Spectrum key={state.sourceId} bins={bins} maxEnergy={run.maxEnergyKeV} source={source} language={language} />
-            <div className="pulse-event-stream" aria-label={translate(language, "直近のイベント", "Latest events")}><span>EVENT STREAM</span>{latest.length ? latest.map((event, index) => <p key={`${shown}-${index}-${event.energyKeV}`}><b>{event.kind === "signal" ? t("信号", "SIGNAL") : t("背景", "BACKGROUND")}</b><span>{format(event.energyKeV, 1)} keV</span></p>) : <p>{translate(language, "開始するとイベントが一つずつ現れます。", "Start to reveal events one at a time.")}</p>}</div>
+            <div className="pulse-event-stream" aria-label={translate(language, "直近のイベント", "Latest events")}><span>{t("直近のイベント", "Latest events")}</span>{latest.length ? latest.map((event, index) => <p key={`${shown}-${index}-${event.energyKeV}`}><b>{event.kind === "signal" ? t("信号", "SIGNAL") : t("背景", "BACKGROUND")}</b><span>{format(event.energyKeV, 1)} keV</span></p>) : <p>{translate(language, "開始するとイベントが一つずつ現れます。", "Start to reveal events one at a time.")}</p>}</div>
             <button className="export-button" type="button" disabled={!visibleEvents.length} onClick={() => downloadCsv("phenomena-pulse-run.csv", [...experimentProvenanceRows(pulseLab), ["model", "Phenomena Foundation v1 synthetic pulse model"], ["source", source.id], ["detector", state.detector], ["measurement_seconds", state.measurementSeconds], ["background_relative_per_second", state.backgroundRelativePerSecond], ["resolution_fwhm_percent", resolution], ["seed", state.seed], ["visible_events", visibleEvents.length], ["total_events", total], ["resolution_scale", state.resolutionScale], [], ["event", "energy_kev", "kind"], ...visibleEvents.map((event, index) => [index + 1, event.energyKeV, event.kind])])}>{translate(language, "表示中のイベントをCSVで保存", "Export visible events as CSV")}</button>
-            <aside className="lab-handoff" aria-label={translate(language, "次の観察", "Next observation")}><span>NEXT OBSERVATION</span><Link href={`/labs/detector?source=${source.id}&detector=${state.detector}&seconds=${state.measurementSeconds}`}><strong>Detector Lab</strong><small>{translate(language, `${localize(language, source.label)}の相対応答を比べる`, `compare ${localize(language, source.label)} relative response`)}</small><b aria-hidden="true">→</b></Link></aside>
-          </div>
-        </div>
+            <aside className="lab-handoff" aria-label={translate(language, "次の観察", "Next observation")}><span>{translate(language,"次の実験","Next lab")}</span><Link href={`/labs/detector?source=${source.id}&detector=${state.detector}&seconds=${state.measurementSeconds}`}><strong>Detector Lab</strong><small>{translate(language, `${localize(language, source.label)}の相対応答を比べる`, `compare ${localize(language, source.label)} relative response`)}</small><Icon name="next"/></Link></aside>
+          </Workbench>
       </section>
     </LabLayout>
   );

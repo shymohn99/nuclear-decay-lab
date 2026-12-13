@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { PhenomenaHeader, LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
+import { Icon } from "../../components/LabTools";
+import { normalizeNuclideSearch, searchCatalogue } from "../../lib/nuclide-search";
+import SectionNav from "./SectionNav";
+import { LabTitle, PhenomenaHeader, LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
 import { createSeededRandom, downloadCsv, experimentProvenanceRows, readExperimentQuery, replaceExperimentQuery } from "../../lib/experiment";
 import { planDecayEvents, theoreticalPopulation, type DecayEvent } from "../../lib/nuclear-models";
 import { createParticleField, fieldColor, emissionColors, type Burst, type Particle } from "./particle-field";
@@ -1888,6 +1891,195 @@ function DetectorLab({
   );
 }
 
+function NuclidePicker({ initial, language, apply, dismiss }: {
+  initial: IsotopePreset;
+  language: Language;
+  apply: (next: IsotopePreset) => void;
+  dismiss: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [preset, selectPreset] = useState(initial);
+  const [query, setQuery] = useState("");
+  const [catalogView, setCatalogView] = useState<CatalogView>("table");
+  const t = (ja: string, en: string) => localize(language, ja, en);
+  const presetKey = preset.key;
+  const seriesKey = preset.series;
+  const series = SERIES_OPTIONS.find(item => item.key === seriesKey)!;
+  const seriesLabel = language === "ja" ? series.label : series.labelEn;
+  const seriesPresets = CORE_PRESETS.filter(item => item.series === seriesKey &&
+    (seriesKey !== "independent" || FEATURED_INDEPENDENT_KEYS.has(item.key)));
+  if (!seriesPresets.includes(preset)) seriesPresets.unshift(preset);
+  const searchKey = normalizeNuclideSearch(query);
+  const matches = useMemo(() => searchCatalogue(MAP_RADIONUCLIDES, searchKey)
+    .map(([symbol, mass, z]) => PRESET_BY_PARENT.get(`${symbol}-${mass}-${z}`))
+    .filter((value): value is IsotopePreset => Boolean(value)), [searchKey]);
+  const selectSeries = (key: DecaySeries) => {
+    const next = CORE_PRESETS.find(item => item.series === key);
+    if (next) selectPreset(next);
+  };
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+  const close = () => dialog.current?.close();
+  const choose = (next: IsotopePreset) => {
+    selectPreset(next);
+    setQuery("");
+  };
+  return (
+    <dialog ref={dialog} className="lab-dialog nuclide-picker" aria-labelledby="picker-title"
+      onClose={dismiss} onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className="picker-sheet">
+        <header>
+          <h2 id="picker-title">{t("核種を変更", "Change nuclide")}</h2>
+          <button type="button" className="dialog-close" aria-label={t("キャンセル", "Cancel")} onClick={close}><Icon name="close"/></button>
+        </header>
+        <div className="picker-body">
+          <label className="picker-search">
+            <Icon name="search"/>
+            <input type="search" value={query} id="picker-query" autoComplete="off"
+              placeholder={t("核種を検索　例　ウラン238、¹³¹I", "Search, e.g. Uranium-238 or ¹³¹I")}
+              aria-label={t("すべての核種から検索", "Search all nuclides")}
+              onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter" && matches[0]) { event.preventDefault(); choose(matches[0]); }
+                if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); }
+              }} />
+          </label>
+          {searchKey ? <div className="picker-matches">
+            <p role="status">{matches.length ? t(`${matches.length}件`, `${matches.length} matches`) : t("該当する核種はありません。", "No matches.")}</p>
+            {matches.map(item =>
+              <button key={item.key} type="button" onClick={() => choose(item)}>
+                <strong>{item.parentNuclide.element}-{item.parentNuclide.massNumber}</strong>
+                <span>{localizeModeLabel(item.modeLabel, language)}</span><Icon name="next"/>
+              </button>
+            )}
+          </div> : <div className="nuclide-catalog">
+          <div className="series-tabs" role="group" aria-label={t("放射系列を選択", "Select decay series")}>
+            {SERIES_OPTIONS.map((series) => (
+              <button
+                type="button"
+                aria-pressed={seriesKey === series.key}
+                className={seriesKey === series.key ? "is-active" : ""}
+                onClick={() => selectSeries(series.key)}
+                key={series.key}
+              >
+                <strong>{language === "ja" ? series.label : series.labelEn}</strong>
+                <small>{language === "ja" ? series.caption : series.captionEn}</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="nuclide-table-meta">
+            <span>{catalogView === "table" ? seriesLabel : t("収録核種マップ", "Nuclide map")}</span>
+            <div className="catalog-view-toggle" role="group" aria-label={t("核種の表示形式", "Nuclide view")}>
+              <button
+                type="button"
+                aria-pressed={catalogView === "table"}
+                onClick={() => setCatalogView("table")}
+              >
+                {t("リスト", "List")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={catalogView === "map"}
+                onClick={() => setCatalogView("map")}
+              >
+                {t("核種マップ", "Map")}
+              </button>
+            </div>
+            <strong>
+              {catalogView === "table"
+                ? t(`${seriesPresets.length} 核種`, `${seriesPresets.length} nuclides`)
+                : t(
+                    `${KNOWN_NUCLIDES.length.toLocaleString(locale)} 核種 / 選択可能 ${PRESETS.length.toLocaleString(locale)}`,
+                    `${KNOWN_NUCLIDES.length.toLocaleString(locale)} nuclides / ${PRESETS.length.toLocaleString(locale)} selectable`,
+                  )}
+            </strong>
+          </div>
+          {catalogView === "table" ? (
+            <div className="nuclide-table-wrap">
+              <table className="nuclide-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("親核種", "Parent")}</th>
+                    <th scope="col">{t("壊変", "Decay")}</th>
+                    <th scope="col">{t("娘核種", "Daughter")}</th>
+                    <th scope="col">{t("半減期", "Half-life")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seriesPresets.map((item) => (
+                    <tr
+                      className={presetKey === item.key ? "is-active" : ""}
+                      key={item.key}
+                    >
+                      <td>
+                        <button
+                          type="button"
+                          className="nuclide-select"
+                          aria-pressed={presetKey === item.key}
+                          onClick={() => selectPreset(item)}
+                        >
+                          <NuclideSymbol
+                            nuclide={item.parentNuclide}
+                            className="nuclide-symbol-table"
+                            language={language}
+                          />
+                          <span>{localizeNuclideName(item.parent, item.parentNuclide, language)}</span>
+                        </button>
+                      </td>
+                      <td>
+                        <span className={`decay-mode mode-${item.mode}`}>
+                          {localizeModeLabel(item.modeLabel, language)}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="daughter-cell">
+                          <NuclideSymbol
+                            nuclide={item.daughterNuclide}
+                            className="nuclide-symbol-table"
+                            language={language}
+                          />
+                          <span>{localizeNuclideName(item.daughter, item.daughterNuclide, language)}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <strong className="half-life-value">
+                          {formatNumber(item.halfLife, language)}
+                        </strong>
+                        <span className="half-life-unit">{localizeUnit(item.unit, language)}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <NuclideMapExplorer
+              preset={preset}
+              presetKey={presetKey}
+              onSelectPreset={selectPreset}
+              language={language}
+            />
+          )}
+          </div>}
+        </div>
+        <div className="picker-actions">
+          <span><b>{preset.parentNuclide.element}-{preset.parentNuclide.massNumber}</b>
+            <small>T½ {formatNumber(preset.halfLife, language)} {localizeUnit(preset.unit, language)}</small>
+          </span>
+          <button type="button" className="picker-apply" disabled={Boolean(searchKey)}
+            onClick={() => { apply(preset); close(); }}>
+            {t("この核種で観察", "Observe nuclide")} <Icon name="next"/>
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export default function Home() {
   const [language, setLanguage] = usePhenomenaLanguage();
   const reducedMotion = useReducedMotion();
@@ -1920,7 +2112,8 @@ export default function Home() {
     useState<SimulationMode>("single");
   const [chainRateMode, setChainRateMode] =
     useState<ChainRateMode>("physical");
-  const [catalogView, setCatalogView] = useState<CatalogView>("table");
+  const [choosing, setChoosing] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [atomCount, setAtomCount] = useState(160);
   const [atomCountInput, setAtomCountInput] = useState("160");
   const [resetSeed, setResetSeed] = useState(131);
@@ -1975,12 +2168,6 @@ export default function Home() {
     () => PRESETS.find((item) => item.key === presetKey) ?? PRESETS[0],
     [presetKey],
   );
-  const seriesPresets = useMemo(() => {
-    const list = CORE_PRESETS.filter(item => item.series === seriesKey &&
-      (seriesKey !== "independent" || FEATURED_INDEPENDENT_KEYS.has(item.key)));
-    if (preset.series === seriesKey && !list.includes(preset)) return [preset, ...list];
-    return list;
-  }, [preset, seriesKey]);
   const chainStages = useMemo(
     () => getChainStages(seriesKey, language),
     [language, seriesKey],
@@ -2033,16 +2220,6 @@ export default function Home() {
   const updateAtomCount = useCallback((nextCount: number) => {
     setAtomCount(nextCount);
     setAtomCountInput(String(nextCount));
-  }, []);
-
-  const selectSeries = useCallback((nextSeries: DecaySeries) => {
-    const firstPreset = PRESETS.find((item) => item.series === nextSeries);
-    setSeriesKey(nextSeries);
-    if (nextSeries === "independent") setSimulationMode("single");
-    if (firstPreset) {
-      setPresetKey(firstPreset.key);
-      replaceExperimentQuery("nuclide", `${firstPreset.parentNuclide.element}-${firstPreset.parentNuclide.massNumber}`);
-    }
   }, []);
 
   const selectPreset = useCallback((item: IsotopePreset) => {
@@ -2199,7 +2376,7 @@ export default function Home() {
   }, [atomCount, chainRateMode, initializeSimulation, presetKey, resetSimulation, simulationMode]);
 
   useEffect(() => {
-    if (!inView) return;
+    if (!inView || choosing || guideOpen) return;
     const canvas = fieldCanvasRef.current;
     const dial = fieldDialRef.current;
     const field = canvas && dial ? createParticleField(canvas, dial, fieldPalette) : null;
@@ -2278,6 +2455,8 @@ export default function Home() {
   }, [
     chainRateMode,
     inView,
+    choosing,
+    guideOpen,
     chainStages,
     fieldPalette,
     paused,
@@ -2470,7 +2649,7 @@ export default function Home() {
         }}
       />
       <main
-        className="lab-shell"
+        className="lab-shell lab-page" data-lab="decay"
         lang={language}
         data-language={language}
       style={
@@ -2483,214 +2662,32 @@ export default function Home() {
       <a className="skip-link" href="#simulator">{t("シミュレーターへ移動", "Skip to simulator")}</a>
       <PhenomenaHeader language={language} onLanguageChange={setLanguage} currentLab={decayLab} />
 
-      <section className="hero-copy" aria-labelledby="page-title">
-        <div className="decay-hero-index">
-          <span>LAB</span>
-          <strong>01</strong>
-          <small>NUCLEAR COLLECTION</small>
-        </div>
-        <div className="decay-hero-main">
-          <p className="section-number">SIMULATOR / PROBABILITY</p>
-          <h1 id="page-title">
-            <span>{t("放射性壊変", "Radioactive Decay")}</span>
-            <span>{t("シミュレーター", "Simulator")}</span>
-          </h1>
-          <p className="hero-description">
-            {t(
-              "個々の原子核がいつ壊変するかは予測できません。ここでは多数の原子核を動かし、確率的な現象から半減期の曲線が現れる様子を観察できます。",
-              "The exact moment a single nucleus decays cannot be predicted. Simulate many nuclei and watch a half-life curve emerge from random events.",
-            )}
-          </p>
-        </div>
-        <aside className="decay-hero-context" aria-label={t("現在の実験条件", "Current experiment context")}>
-          <div className="decay-hero-mode"><span>OBSERVATION MODE</span><strong>{t("確率的な教育モデル", "Stochastic teaching model")}</strong></div>
-          <dl>
-            <div><dt>{t("現在の核種", "Active nuclide")}</dt><dd>{presetParentName}</dd></div>
-            <div><dt>{t("半減期", "Half-life")}</dt><dd>{formatNumber(preset.halfLife, language)} {localizeUnit(preset.unit, language)}</dd></div>
-          </dl>
-        </aside>
-      </section>
-      <nav className="decay-index" aria-label={t("実験の各項目", "Experiment sections")}>
-        <a href="#simulator">{t("核種を選ぶ", "Nuclides")}</a>
-        <a href="#particle-view">{t("粒子を観察", "Particles")}</a>
-        <a href="#observation" onClick={() => setInView(true)}>{t("グラフ", "Graph")}</a>
-        <a href="#genealogy">{t("系譜", "Family")}</a>
-        <a href="#detector-lab">{t("検出応答", "Response")}</a>
-      </nav>
+      <LabTitle lab={decayLab} language={language} onGuideChange={setGuideOpen}/>
+      <SectionNav language={language}/>
+      {choosing && <NuclidePicker initial={preset} language={language}
+        apply={item => { if (item.key !== presetKey) selectPreset(item); }}
+        dismiss={() => setChoosing(false)} />}
       <section
         className="simulator"
         id="simulator"
         tabIndex={-1}
         aria-label={t("放射性壊変シミュレーター", "Radioactive decay simulator")}
       >
-        <div className="nuclide-catalog">
-          <div className="catalog-heading">
-            <div>
-              <span>NUCLIDE CATALOG</span>
-              <strong>{t("核種と放射系列", "Nuclides & decay series")}</strong>
-            </div>
-            <p>
-              {t(
-                "系列を切り替え、表の核種を選ぶと実験条件へ反映されます。",
-                "Choose a series and select a nuclide to load it into the experiment.",
-              )}
-            {" "}<Link className="inline-atlas" href={`/labs/atlas?nuclide=${preset.parentNuclide.element}-${preset.parentNuclide.massNumber}`}>{t("全核種を検索 →", "Search catalogue →")}</Link>
-            </p>
-          </div>
-
-          <div className="series-tabs" role="group" aria-label={t("放射系列を選択", "Select decay series")}>
-            {SERIES_OPTIONS.map((series) => (
-              <button
-                type="button"
-                aria-pressed={seriesKey === series.key}
-                className={seriesKey === series.key ? "is-active" : ""}
-                onClick={() => selectSeries(series.key)}
-                key={series.key}
-              >
-                <strong>{language === "ja" ? series.label : series.labelEn}</strong>
-                <small>{language === "ja" ? series.caption : series.captionEn}</small>
-              </button>
-            ))}
-          </div>
-
-          <div className="nuclide-table-meta">
-            <span>{catalogView === "table" ? seriesLabel : t("収録核種マップ", "Nuclide map")}</span>
-            <div className="catalog-view-toggle" role="group" aria-label={t("核種の表示形式", "Nuclide view")}>
-              <button
-                type="button"
-                aria-pressed={catalogView === "table"}
-                onClick={() => setCatalogView("table")}
-              >
-                {t("リスト", "List")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={catalogView === "map"}
-                onClick={() => setCatalogView("map")}
-              >
-                {t("核種マップ", "Map")}
-              </button>
-            </div>
-            <strong>
-              {catalogView === "table"
-                ? t(`${seriesPresets.length} 核種`, `${seriesPresets.length} nuclides`)
-                : t(
-                    `${KNOWN_NUCLIDES.length.toLocaleString(locale)} 核種 / 選択可能 ${PRESETS.length.toLocaleString(locale)}`,
-                    `${KNOWN_NUCLIDES.length.toLocaleString(locale)} nuclides / ${PRESETS.length.toLocaleString(locale)} selectable`,
-                  )}
-            </strong>
-          </div>
-          {catalogView === "table" ? (
-            <div className="nuclide-table-wrap">
-              <table className="nuclide-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t("親核種", "Parent")}</th>
-                    <th scope="col">{t("壊変", "Decay")}</th>
-                    <th scope="col">{t("娘核種", "Daughter")}</th>
-                    <th scope="col">{t("半減期", "Half-life")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {seriesPresets.map((item) => (
-                    <tr
-                      className={presetKey === item.key ? "is-active" : ""}
-                      key={item.key}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="nuclide-select"
-                          aria-pressed={presetKey === item.key}
-                          onClick={() => selectPreset(item)}
-                        >
-                          <NuclideSymbol
-                            nuclide={item.parentNuclide}
-                            className="nuclide-symbol-table"
-                            language={language}
-                          />
-                          <span>{localizeNuclideName(item.parent, item.parentNuclide, language)}</span>
-                        </button>
-                      </td>
-                      <td>
-                        <span className={`decay-mode mode-${item.mode}`}>
-                          {localizeModeLabel(item.modeLabel, language)}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="daughter-cell">
-                          <NuclideSymbol
-                            nuclide={item.daughterNuclide}
-                            className="nuclide-symbol-table"
-                            language={language}
-                          />
-                          <span>{localizeNuclideName(item.daughter, item.daughterNuclide, language)}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <strong className="half-life-value">
-                          {formatNumber(item.halfLife, language)}
-                        </strong>
-                        <span className="half-life-unit">{localizeUnit(item.unit, language)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <NuclideMapExplorer
-              preset={preset}
-              presetKey={presetKey}
-              onSelectPreset={selectPreset}
-              language={language}
-            />
-          )}
-        </div>
-
-        <div className="simulation-mode-bar">
-          <div
-            className="simulation-mode-toggle"
-            role="group"
-            aria-label={t("シミュレーション形式", "Simulation mode")}
-          >
-            <button
-              type="button"
-              aria-pressed={simulationMode === "single"}
-              onClick={() => setSimulationMode("single")}
-            >
-              {t("単独壊変", "Single decay")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={simulationMode === "chain"}
-              disabled={seriesKey === "independent"}
-              onClick={startChainMode}
-            >
-              {t("放射系列の連鎖", "Decay chain")}
-            </button>
-          </div>
-          <p>
-            {seriesKey === "independent"
-              ? t(
-                  "U-238・Th-232・U-235系列を選ぶと、連鎖モードを開始できます。",
-                  "Select the U-238, Th-232, or U-235 series to start chain mode.",
-                )
-              : simulationMode === "chain"
-                ? t(
-                    `${seriesLabel}の主要核種を順に追跡中です。`,
-                    `Tracking the major nuclides in the ${seriesLabel}.`,
-                  )
-                : t("単独核種の壊変を観察しています。", "Observing a single nuclide decay.")}
-          </p>
-        </div>
-
         <div className="simulator-grid" id="particle-view">
+          <div className="nuclide-bar">
+            <button type="button" className="change-nuclide" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
+              <NuclideSymbol nuclide={preset.parentNuclide} className="nuclide-symbol-current" language={language}/>
+              <span><strong>{presetParentName}</strong>
+                <small>{t("半減期", "Half-life")} {formatNumber(preset.halfLife, language)} {localizeUnit(preset.unit, language)}</small>
+              </span>
+              <span>{t("核種を変更", "Change")} <Icon name="down"/></span>
+            </button>
+          </div>
           <div className="visual-panel">
             <div className="field-mobile-actions">
-              <button type="button" onClick={() => setPaused(!paused)}>{paused ? t("▶ 再開", "▶ Resume") : t("Ⅱ 一時停止", "Ⅱ Pause")}</button>
-              <button type="button" onClick={resetSimulation}>{t("↻ リセット", "↻ Reset")}</button>
-              <a href="#experiment-settings">{t("設定 ↓", "Settings ↓")}</a>
+              <button type="button" onClick={() => setPaused(!paused)}><Icon name={paused ? "play" : "pause"}/>{paused ? t("再開", "Resume") : t("一時停止", "Pause")}</button>
+              <button type="button" onClick={resetSimulation}><Icon name="reset"/>{t("リセット", "Reset")}</button>
+              <a href="#experiment-settings"><Icon name="adjust"/>{t("設定", "Settings")}</a>
             </div>
             <div className="visual-toolbar">
               <div className="visual-status">
@@ -2901,21 +2898,31 @@ export default function Home() {
           </div>
 
           <aside className="control-panel" id="experiment-settings" aria-label={t("シミュレーション設定", "Simulation settings")}>
-            <div className="control-heading">
-              <span>{t("実験条件", "Experiment settings")}</span>
-              <strong>
-                {simulationMode === "chain" ? seriesLabel : presetParentName}
-              </strong>
-              <small>
-                {simulationMode === "chain"
-                  ? t(
-                      `主要核種 ${chainStages.length}段階`,
-                      `${chainStages.length} major stages`,
-                    )
-                  : `${t("半減期", "Half-life")} ${formatNumber(preset.halfLife, language)} ${localizeUnit(preset.unit, language)}`}
-              </small>
+            <div className="control-actions">
+              <button
+                type="button"
+                className="primary-action"
+                onClick={() => setPaused((value) => !value)}
+              >
+                <Icon name={paused ? "play" : "pause"}/>{paused ? t("再開", "Resume") : t("一時停止", "Pause")}
+              </button>
+              <button type="button" onClick={resetSimulation}><Icon name="reset"/>{t("リセット", "Reset")}</button>
             </div>
 
+            <div className="simulation-mode-bar">
+              <div className="simulation-mode-toggle" role="group" aria-label={t("実験形式", "Simulation mode")}>
+                <button type="button" aria-pressed={simulationMode === "single"} onClick={() => setSimulationMode("single")}>
+                  {t("単独壊変", "Single decay")}
+                </button>
+                <button type="button" aria-pressed={simulationMode === "chain"}
+                  disabled={seriesKey === "independent"} onClick={startChainMode}>
+                  {t("連鎖壊変", "Decay chain")}
+                </button>
+              </div>
+              {seriesKey === "independent" && <button type="button" className="pick-series" onClick={() => setChoosing(true)}>
+                {t("連鎖を観察できる系列を選ぶ", "Choose a series for chain mode")} <Icon name="next"/>
+              </button>}
+            </div>
             {simulationMode === "chain" && (
               <fieldset className="chain-rate-selector">
                 <legend>{t("連鎖の壊変定数", "Chain decay constants")}</legend>
@@ -3021,60 +3028,25 @@ export default function Home() {
                 <span>10³</span>
                 <span>10⁶</span>
               </div>
-              <small>
-                {t(
-                  "10⁻¹⁵×〜10⁶×の21桁を連続的に調整します。",
-                  "Continuously adjustable across 21 orders of magnitude, from 10⁻¹⁵× to 10⁶×.",
-                )}
-              </small>
             </label>
-
-            <div
-              className={`time-rate ${
-                simulationMode === "chain" ? "chain-time-rate" : ""
-              }`}
-              aria-live="polite"
-            >
-              <span>{t("TIME SCALE / 現実時間との対応", "TIME SCALE / REAL-TIME EQUIVALENT")}</span>
-              <div>
-                <small>{t("現実の", "real time")}</small>
-                <strong>{t("1秒", "1 s")}</strong>
-                <b aria-hidden="true">→</b>
-                <small>{t("シミュレーション内", "simulation")}</small>
-                <strong>{t(`約${simulationRate}`, `≈ ${simulationRate}`)}</strong>
-              </div>
-              {simulationMode === "chain" ? (
-                <p>
-                  {chainRateMode === "physical"
-                    ? t(
-                        `${preset.parent}の半減期を基準に、現実の1秒ごとに実時間が約${simulationRate}進みます。連鎖内の各核種も同じ実時間で計算します。`,
-                        `Each real-time second advances about ${simulationRate}. Every nuclide in the chain uses that same physical elapsed time.`,
-                      )
-                    : t(
-                        `現実の1秒ごとに約${formatNumber(SIMULATED_HALF_LIVES_PER_SECOND * speed)} T½進みます。各段階へ同じ観察用壊変定数を適用します。`,
-                        `Each real-time second advances about ${formatNumber(SIMULATED_HALF_LIVES_PER_SECOND * speed, language)} T½. The same observation decay constant is applied to every stage.`,
-                      )}
-                </p>
-              ) : (
-                <p>
-                  {t(
-                    `現実の1秒ごとに、現在の核種の時間が約${simulationRate}進みます。`,
-                    `Each real-time second advances the selected nuclide by about ${simulationRate}.`,
-                  )}
-                </p>
-              )}
+            <div className="speed-presets" role="group" aria-label={t("再生速度", "Playback speed")}>
+              {[.25, 1, 2, 5].map(factor => <button key={factor} type="button"
+                aria-pressed={speed === factor} onClick={() => setSpeed(factor)}>{factor}×</button>)}
             </div>
 
-            <div className="control-actions">
-              <button
-                type="button"
-                className="primary-action"
-                onClick={() => setPaused((value) => !value)}
-              >
-                {paused ? t("▶ 再開", "▶ Resume") : t("Ⅱ 一時停止", "Ⅱ Pause")}
-              </button>
-              <button type="button" onClick={resetSimulation}>↻ {t("リセット", "Reset")}</button>
+            <div className="time-summary">
+              <span>{t("実時間 1 秒で", "Per real second")}</span>
+              <strong>{simulationMode === "chain" && chainRateMode === "observation"
+                ? formatNumber(SIMULATED_HALF_LIVES_PER_SECOND * speed, language) + " T½"
+                : t(`約${simulationRate}`, `≈ ${simulationRate}`)}</strong>
             </div>
+            <Link className="inline-atlas" href={`/labs/atlas?nuclide=${preset.parentNuclide.element}-${preset.parentNuclide.massNumber}`}>
+              <Icon name="grid"/>{t("核種地図で見る", "Open in Atlas")} <Icon name="next"/>
+            </Link>
+          </aside>
+        </div>
+        <div className="trial-options">
+          <div className="trial-seed">
             <div className="field-replay">
               <button type="button" onClick={() => initializeSimulation(atomCount, resetSeed)}>{t("同じシードで再生", "Replay seed")}</button>
               <button type="button" disabled={speed === 1} onClick={() => setSpeed(1)}>{t("等速に戻す", "Reset to 1×")}</button>
@@ -3102,7 +3074,7 @@ export default function Home() {
                 )}
               </small>
             </label>
-
+          </div>
             <LabStateTools
               lab={decayLab}
               language={language}
@@ -3110,21 +3082,8 @@ export default function Home() {
               onRestore={restoreDecayState}
               restoreOnMount={!requestedRoutePreset}
             />
-
-            <div className="formula">
-              <span>{t("壊変の法則", "Decay law")}</span>
-              <code>N(t) = N₀ · 2<sup>−t / T½</sup></code>
-              <small>
-                {t(
-                  "半減期 T½ ごとに、親核種の数は平均で半分になります。",
-                  "After each half-life T½, half of the parent nuclei remain on average.",
-                )}
-              </small>
-            </div>
-          </aside>
         </div>
-
-        <div
+        <div id="reaction"
           className="equation-panel"
           aria-label={t(`${preset.parent}の壊変式`, `${presetParentName} decay equation`)}
         >
@@ -3202,6 +3161,16 @@ export default function Home() {
           </p>
         </div>
 
+            <div className="formula">
+              <span>{t("壊変の法則", "Decay law")}</span>
+              <code>N(t) = N₀ · 2<sup>−t / T½</sup></code>
+              <small>
+                {t(
+                  "半減期 T½ ごとに、親核種の数は平均で半分になります。",
+                  "After each half-life T½, half of the parent nuclei remain on average.",
+                )}
+              </small>
+            </div>
         <div className="observe-at">
           <div>
             <strong>{t("半減期ごとに見る", "Inspect by half-life")}</strong>

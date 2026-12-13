@@ -54,7 +54,7 @@ export default function NuclidePlot({ selected, onSelect, language }: {
   return (
     <figure className="atlas-map-figure">
       <div className="plot-toolbar">
-        <div aria-live="polite">
+        <div className="selected-coordinates" aria-live="polite">
           <strong>{selected[0]}-{selected[1]}</strong>
           <span>N {selected[1] - selected[2]} · Z {selected[2]}</span>
         </div>
