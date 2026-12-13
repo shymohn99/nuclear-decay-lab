@@ -405,12 +405,17 @@ scenario("Japanese and English page widths and reduced-motion controls", "/", as
       await p.locator('html[lang="' + lang + '"]').waitFor({ state: "attached" });
       for (const width of [320, 390, 768, 1280]) {
         await p.setViewportSize({ width, height: 820 });
-        const extra = await p.evaluate(() => {
+        const extra = await p.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           const root = document.documentElement;
           if (root.scrollWidth <= root.clientWidth + 1) return null;
           return [root.scrollWidth, ...Array.from(document.querySelectorAll("body *"))
-            .filter(el => el.getBoundingClientRect().right > root.clientWidth + 1)
-            .slice(0, 4).map(el => el.tagName + "." + el.getAttribute("class"))];
+            .filter(el => el.getBoundingClientRect().right > root.clientWidth + 1 &&
+              !el.closest(".genealogy-track, .chain-track, .nuclide-table-wrap"))
+            .sort((a,b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
+            .slice(0, 5).map(el => el.tagName + "." + el.getAttribute("class") + " in " +
+              el.parentElement.className + " (" + Math.round(el.getBoundingClientRect().right) + ")")];
         });
         if (extra) problems.push([path, lang, width, extra]);
       }
