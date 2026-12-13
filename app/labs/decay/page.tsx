@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PhenomenaHeader, LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
 import { createSeededRandom, downloadCsv, experimentProvenanceRows, readExperimentQuery, replaceExperimentQuery } from "../../lib/experiment";
 import { decayProbability, theoreticalPopulation } from "../../lib/nuclear-models";
+import { createParticleField, fieldColor, emissionColors, type Burst, type Particle } from "./particle-field";
 import { getLab, type Language } from "../../lib/labs";
 import {
   useCallback,
@@ -12,6 +13,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -49,27 +51,6 @@ type IsotopePreset = {
   emission: string;
   parentRgb: string;
   daughterRgb: string;
-};
-
-type Particle = {
-  id: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  phase: "parent" | "daughter";
-  chainStage: number;
-  pulse: number;
-  radius: number;
-};
-
-type Burst = {
-  id: number;
-  x: number;
-  y: number;
-  life: number;
-  angle: number;
-  kind: DecayMode;
 };
 
 type HistoryPoint = {
@@ -230,14 +211,14 @@ const SERIES_OPTIONS: Array<{
 ];
 
 const CHAIN_STAGE_COLORS = [
-  "#dc504e",
-  "#cf762f",
-  "#b39732",
-  "#75904d",
-  "#3e8c78",
-  "#3197aa",
-  "#526ea2",
-  "#8563a0",
+  "#629dff",
+  "#ff9c49",
+  "#edda76",
+  "#a0d970",
+  "#4ed0a6",
+  "#4ed1f1",
+  "#bc95ff",
+  "#fa84bc",
 ];
 
 const DETECTORS: Record<
@@ -1001,21 +982,8 @@ const DEFAULT_DECAY_STATE: DecaySavedState = {
 };
 const ATOM_COUNT_STEP = 10;
 
-function makeParticles(count: number, seed: number): Particle[] {
-  const random = createSeededRandom(seed);
-  return Array.from({ length: count }, (_, index) => {
-    return {
-      id: index,
-      x: 0.045 + random() * 0.91,
-      y: 0.07 + random() * 0.86,
-      vx: (random() - 0.5) * 0.025,
-      vy: (random() - 0.5) * 0.025,
-      phase: "parent",
-      chainStage: 0,
-      pulse: random() * Math.PI * 2,
-      radius: 4.2 + random() * 2.8,
-    };
-  });
+function makeParticles(count: number): Particle[] {
+  return Array.from({ length: count }, (_, id) => ({ id, phase: "parent", chainStage: 0 }));
 }
 
 function formatNumber(value: number, language: Language = "ja") {
@@ -1908,15 +1876,16 @@ export default function Home() {
           routeNuclide,
       )
     : undefined;
-  const particlesRef = useRef<Particle[]>(makeParticles(160, 131));
-  const particleNodeRefs = useRef<Array<SVGGElement | null>>([]);
+  const particlesRef = useRef<Particle[]>([]);
+  const fieldCanvasRef = useRef<HTMLCanvasElement>(null);
+  const fieldDialRef = useRef<HTMLDivElement>(null);
+  const fieldClockRef = useRef(0);
   const burstsRef = useRef<Burst[]>([]);
   const elapsedRef = useRef(0);
   const historyRef = useRef<HistoryPoint[]>([{ t: 0, remaining: 160 }]);
   const resetSeedRef = useRef(131);
   const decayRandomRef = useRef<() => number>(createSeededRandom(131));
   const interactionRandomRef = useRef<() => number>(createSeededRandom(131 ^ 0x5bd1e995));
-  const burstIdRef = useRef(0);
   const suppressNextSimulationResetRef = useRef(false);
   const hasInitializedSimulationRef = useRef(false);
 
@@ -1935,10 +1904,7 @@ export default function Home() {
   const [paused, setPaused] = useState(false);
   const [remaining, setRemaining] = useState(160);
   const [elapsed, setElapsed] = useState(0);
-  const [particles, setParticles] = useState<Particle[]>(() =>
-    makeParticles(160, 131),
-  );
-  const [bursts, setBursts] = useState<Burst[]>([]);
+  const [particles, setParticles] = useState<Particle[]>(() => makeParticles(160));
   const [history, setHistory] = useState<HistoryPoint[]>([
     { t: 0, remaining: 160 },
   ]);
@@ -1994,6 +1960,12 @@ export default function Home() {
     }
     return counts;
   }, [chainStages.length, particles]);
+  const fieldPalette = useMemo(
+    () => simulationMode === "chain"
+      ? chainStages.map((_, i) => getChainStageColor(i, chainStages.length))
+      : [fieldColor(preset.parentRgb), fieldColor(preset.daughterRgb)],
+    [chainStages, preset, simulationMode],
+  );
   const seriesLabel =
     (() => {
       const series = SERIES_OPTIONS.find((item) => item.key === seriesKey);
@@ -2054,7 +2026,8 @@ export default function Home() {
   }, [seriesKey]);
 
   const initializeSimulation = useCallback((count: number, seed: number) => {
-    const nextParticles = makeParticles(count, seed);
+    const nextParticles = makeParticles(count);
+    fieldClockRef.current = 0;
     const initialHistory = [{ t: 0, remaining: count }];
     particlesRef.current = nextParticles;
     decayRandomRef.current = createSeededRandom(seed);
@@ -2063,7 +2036,6 @@ export default function Home() {
     elapsedRef.current = 0;
     historyRef.current = initialHistory;
     setParticles(nextParticles.map((particle) => ({ ...particle })));
-    setBursts([]);
     setHistory(initialHistory);
     setElapsed(0);
     setRemaining(count);
@@ -2179,6 +2151,9 @@ export default function Home() {
   }, [atomCount, chainRateMode, initializeSimulation, presetKey, resetSimulation, simulationMode]);
 
   useEffect(() => {
+    const canvas = fieldCanvasRef.current;
+    const dial = fieldDialRef.current;
+    const field = canvas && dial ? createParticleField(canvas, dial, fieldPalette) : null;
     let frameId = 0;
     let lastFrame = performance.now();
     let lastSnapshot = 0;
@@ -2196,23 +2171,12 @@ export default function Home() {
         deltaHalfLives *
         preset.halfLife *
         (SECONDS_PER_UNIT[preset.unit] ?? 1);
-      const motionScale = reducedMotion ? 0 : paused ? 0.15 : 1;
-
-      if (!paused) elapsedRef.current += deltaHalfLives;
+      if (!paused) {
+        elapsedRef.current += deltaHalfLives;
+        if (!reducedMotion) fieldClockRef.current += dt;
+      }
 
       for (const particle of particlesRef.current) {
-        particle.x += particle.vx * dt * motionScale;
-        particle.y += particle.vy * dt * motionScale;
-        if (particle.x < 0.035 || particle.x > 0.965) particle.vx *= -1;
-        if (particle.y < 0.055 || particle.y > 0.945) particle.vy *= -1;
-        particle.x = Math.max(0.035, Math.min(0.965, particle.x));
-        particle.y = Math.max(0.055, Math.min(0.945, particle.y));
-        particle.pulse += dt * 2;
-        particleNodeRefs.current[particle.id]?.setAttribute(
-          "transform",
-          `translate(${particle.x * 1000} ${particle.y * 520})`,
-        );
-
         if (simulationMode === "chain") {
           if (chainRateMode === "observation") {
             const stage = chainStages[particle.chainStage];
@@ -2225,9 +2189,7 @@ export default function Home() {
               particle.chainStage += 1;
               particle.phase = "daughter";
               burstsRef.current.push({
-                id: burstIdRef.current++,
-                x: particle.x,
-                y: particle.y,
+                source: particle.id,
                 life: 1,
                 angle: decayRandomRef.current() * Math.PI * 2,
                 kind: stage.mode ?? "alpha",
@@ -2255,9 +2217,7 @@ export default function Home() {
               particle.phase = "daughter";
               transitions += 1;
               burstsRef.current.push({
-                id: burstIdRef.current++,
-                x: particle.x,
-                y: particle.y,
+                source: particle.id,
                 life: 1,
                 angle: decayRandomRef.current() * Math.PI * 2,
                 kind: stage.mode ?? "alpha",
@@ -2271,9 +2231,7 @@ export default function Home() {
         ) {
           particle.phase = "daughter";
           burstsRef.current.push({
-            id: burstIdRef.current++,
-            x: particle.x,
-            y: particle.y,
+            source: particle.id,
             life: 1,
             angle: decayRandomRef.current() * Math.PI * 2,
             kind: preset.mode,
@@ -2281,12 +2239,16 @@ export default function Home() {
         }
       }
 
-      burstsRef.current = burstsRef.current
-        .map((burst) => ({ ...burst, life: burst.life - dt * 1.25 }))
-        .filter((burst) => burst.life > 0)
-        .slice(-20);
+      for (const burst of burstsRef.current) {
+        if (!paused || !("source" in burst)) burst.life -= dt * 1.25;
+      }
+      burstsRef.current = burstsRef.current.filter((burst) => burst.life > 0).slice(-20);
+      field?.draw(
+        particlesRef.current, burstsRef.current, resetSeedRef.current,
+        fieldClockRef.current, reducedMotion, paused,
+      );
 
-      if (timestamp - lastSnapshot >= VISUAL_UPDATE_INTERVAL_MS) {
+      if (!lastSnapshot || (!paused && timestamp - lastSnapshot >= VISUAL_UPDATE_INTERVAL_MS)) {
         const currentRemaining = particlesRef.current.reduce(
           (total, particle) =>
             total +
@@ -2311,10 +2273,9 @@ export default function Home() {
           historyRef.current = nextHistory;
           setHistory(nextHistory);
         }
-        setParticles(
-          particlesRef.current.map((particle) => ({ ...particle })),
-        );
-        setBursts(burstsRef.current.map((burst) => ({ ...burst })));
+        if (simulationMode === "chain") {
+          setParticles(particlesRef.current.map((particle) => ({ ...particle })));
+        }
         setRemaining(currentRemaining);
         setElapsed(elapsedRef.current);
         lastSnapshot = timestamp;
@@ -2322,10 +2283,14 @@ export default function Home() {
     };
 
     frameId = requestAnimationFrame(simulate);
-    return () => cancelAnimationFrame(frameId);
+    return () => {
+      cancelAnimationFrame(frameId);
+      field?.disconnect();
+    };
   }, [
     chainRateMode,
     chainStages,
+    fieldPalette,
     paused,
     preset.halfLife,
     preset.mode,
@@ -2335,14 +2300,11 @@ export default function Home() {
     speed,
   ]);
 
-  const handleDetectorPulse = (
-    event: ReactPointerEvent<SVGSVGElement>,
-  ) => {
+  const handleDetectorPulse = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     burstsRef.current.push({
-      id: burstIdRef.current++,
-      x: (event.clientX - rect.left) / rect.width,
-      y: (event.clientY - rect.top) / rect.height,
+      x: event.detail ? (event.clientX - rect.left) / rect.width : 0.5,
+      y: event.detail ? (event.clientY - rect.top) / rect.height : 0.5,
       life: 1,
       angle: interactionRandomRef.current() * Math.PI * 2,
       kind: "gamma",
@@ -2395,6 +2357,14 @@ export default function Home() {
   const decayed = atomCount - remaining;
   const activity = remaining * Math.LN2;
   const remainingPercent = (remaining / atomCount) * 100;
+  const fieldCounts = simulationMode === "chain" ? chainStageCounts : [remaining, Math.max(0, decayed)];
+  const fieldTotal = fieldCounts.reduce((total, n) => total + n, 0) || atomCount;
+  const fieldValue = simulationMode === "chain" ? chainStageCounts.at(-1) ?? 0 : remaining;
+  const fieldPercent = (fieldValue / fieldTotal * 100).toFixed(1);
+  const modeShort = simulationMode === "chain"
+    ? t(`${chainStages.length}段階`, `${chainStages.length} stages`)
+    : localizeModeLabel(preset.modeLabel.split("（")[0], language)
+        .replace("β⁺ decay / electron capture", "β⁺ / EC");
 
   const chart = useMemo(() => {
     const width = 760;
@@ -2715,45 +2685,36 @@ export default function Home() {
               <div className="visual-status">
                 <span>
                   {simulationMode === "chain"
-                    ? t("連鎖の進行状況", "Chain progress")
-                    : t("粒子表示", "Particle view")}
+                    ? t("表示範囲に到達", "Nuclei at display limit")
+                    : t("未壊変の原子核", "Undecayed nuclei")}
                 </span>
                 <strong>
-                  <b>
-                    {simulationMode === "chain"
-                      ? chainStageCounts.at(-1) ?? 0
-                      : remaining}
-                  </b>
-                  <small>
-                    / {atomCount} {t("個が", "nuclei ·")}{" "}
-                    {simulationMode === "chain"
-                      ? t("表示範囲に到達", "at display limit")
-                      : t("未壊変", "undecayed")}
-                  </small>
+                  <b>{fieldValue}</b>
+                  <small>/ {fieldTotal}</small>
+                  <span>{fieldPercent}%</span>
                 </strong>
               </div>
               <div className="legend" aria-label={t("粒子の凡例", "Particle legend")}>
                 <span>
-                  <i className="legend-parent" style={{ backgroundColor: parentColor }} />
-                  {simulationMode === "chain"
-                    ? t("初期核種", "Initial nuclide")
-                    : t("親核種", "Parent")}
+                  <i style={{ color: fieldPalette[0] }} />
+                  {simulationMode === "chain" ? t("初期核種", "Initial") : t("親核種", "Parent")}
                 </span>
+                {simulationMode === "chain" && (
+                  <span>
+                    <i className="legend-stages" style={{ background: `linear-gradient(110deg, ${fieldPalette.slice(1, -1).join(", ")})` }} />
+                    {t("連鎖中", "In chain")}
+                  </span>
+                )}
                 <span>
-                  <i
-                    className="legend-daughter"
-                    style={{
-                      backgroundColor:
-                        simulationMode === "chain"
-                          ? CHAIN_STAGE_COLORS[3]
-                          : daughterColor,
-                    }}
-                  />
-                  {simulationMode === "chain"
-                    ? t("連鎖中", "In chain")
-                    : t("娘核種", "Daughter")}
+                  <i style={{ color: fieldPalette.at(-1) }} />
+                  {simulationMode === "chain" ? t("表示限界", "Limit") : t("娘核種", "Daughter")}
                 </span>
-                <span><i className="legend-emission" />{t("放出反応", "Emission")}</span>
+                {simulationMode === "single" && (
+                  <span>
+                    <i className="legend-emission" style={{ color: emissionColors[preset.mode] }} />
+                    {t("放出", "Emission")}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2860,114 +2821,71 @@ export default function Home() {
             )}
 
             <div className="particle-field">
-              <svg
-                className="particle-svg"
-                viewBox="0 0 1000 520"
-                preserveAspectRatio="xMidYMid meet"
-                onPointerDown={handleDetectorPulse}
-                role="img"
-                aria-label={
-                  simulationMode === "chain"
-                    ? t(
-                        `${seriesLabel}の原子核${atomCount}個が主要核種を順に壊変する連鎖シミュレーション`,
-                        `Decay-chain simulation of ${atomCount} nuclei moving through the major nuclides of the ${seriesLabel}`,
-                      )
-                    : t(
-                        `${preset.parent}の原子核${atomCount}個が確率的に壊変し、${preset.daughter}へ変わる粒子シミュレーション`,
-                        `Particle simulation of ${atomCount} ${presetParentName} nuclei decaying stochastically into ${presetDaughterName}`,
-                      )
-                }
-              >
-                <defs>
-                  <pattern id="field-grid" width="50" height="50" patternUnits="userSpaceOnUse">
-                    <path d="M 50 0 L 0 0 0 50" className="field-grid-line" />
-                  </pattern>
-                </defs>
-                <rect width="1000" height="520" className="field-background" />
-                <rect width="1000" height="520" fill="url(#field-grid)" />
-                <rect x="40" y="30" width="920" height="460" className="field-orbit" />
-                {particles.map((particle) => {
-                  const particleColor =
+              <div className="field-stage">
+                <div className="field-guides" aria-hidden="true" />
+                <canvas
+                  className="particle-canvas"
+                  ref={fieldCanvasRef}
+                  role="img"
+                  aria-label={
                     simulationMode === "chain"
-                      ? getChainStageColor(
-                          particle.chainStage,
-                          chainStages.length,
+                      ? t(
+                          `${seriesLabel}の原子核${atomCount}個の連鎖壊変。中央の円は各段階の割合。`,
+                          `Decay chain of ${atomCount} nuclei in the ${seriesLabel}. The ring shows the share at each stage.`,
                         )
-                      : particle.phase === "parent"
-                        ? parentColor
-                        : daughterColor;
-                  return (
-                    <g
-                      key={particle.id}
-                      ref={(node) => {
-                        particleNodeRefs.current[particle.id] = node;
-                      }}
-                      className={`particle particle-${particle.phase} ${
-                        simulationMode === "chain" ? "particle-chain" : ""
-                      }`}
-                      transform={`translate(${particle.x * 1000} ${particle.y * 520})`}
-                    >
-                      <circle
-                        className="particle-halo"
-                        fill={particleColor}
-                        r={particle.radius * 3.4}
-                      />
-                      <circle
-                        className="particle-core"
-                        fill={particleColor}
-                        stroke="#fffdf4"
-                        strokeOpacity="0.62"
-                        strokeWidth="1.15"
-                        r={
-                          particle.radius *
-                          (1.22 + Math.sin(particle.pulse) * 0.08)
-                        }
-                      />
-                    </g>
-                  );
-                })}
-                {bursts.map((burst) => {
-                  const distance = (1 - burst.life) * 88;
-                  const x1 = burst.x * 1000;
-                  const y1 = burst.y * 520;
-                  const x2 = x1 + Math.cos(burst.angle) * (distance + 24);
-                  const y2 = y1 + Math.sin(burst.angle) * (distance + 24);
-                  return burst.kind === "gamma" ? (
-                    <g key={burst.id} className="burst-gamma" opacity={burst.life}>
-                      <circle cx={x1} cy={y1} r={18 + distance} />
-                      <circle cx={x1} cy={y1} r={34 + distance * 1.2} />
-                    </g>
-                  ) : (
-                    <line
-                      key={burst.id}
-                      className={`burst-line burst-${burst.kind}`}
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      opacity={burst.life}
-                    />
-                  );
-                })}
-              </svg>
-              <div className="field-readout" aria-hidden="true">
-                <NuclideSymbol
-                  nuclide={preset.parentNuclide}
-                  className="nuclide-symbol-field"
-                  language={language}
+                      : t(
+                          `${preset.parent}の原子核${atomCount}個が${preset.daughter}へ壊変する粒子シミュレーション。中央の円は親核種と娘核種の割合。`,
+                          `Particle simulation of ${atomCount} ${presetParentName} nuclei decaying into ${presetDaughterName}. The ring shows the parent and daughter fractions.`,
+                        )
+                  }
                 />
-                <small>
-                  {simulationMode === "chain"
-                    ? t(
-                        `${seriesLabel}・${chainStages.length}段階`,
-                        `${seriesLabel} · ${chainStages.length} stages`,
-                      )
-                    : presetModeLabel}
-                </small>
+                <div className="field-readout" ref={fieldDialRef} aria-hidden="true">
+                  <svg className="particle-svg" viewBox="0 0 200 200" fill="none">
+                    <circle cx="100" cy="100" r="92" pathLength="100" stroke="#9dbffa" opacity=".62" strokeWidth="4" strokeDasharray=".15 .85" />
+                    <circle cx="100" cy="100" r="94" pathLength="100" stroke="#c1d7ff" strokeWidth="9" strokeDasharray=".27 9.73" />
+                    <g transform="rotate(-90 100 100)" className="field-meter">
+                      {fieldCounts.map((count, i) => (
+                        <circle
+                          key={i}
+                          cx="100"
+                          cy="100"
+                          r="83"
+                          pathLength="100"
+                          strokeWidth="2.8"
+                          stroke={fieldPalette[i]}
+                          strokeDasharray={`${100 * count / fieldTotal} 100`}
+                          strokeDashoffset={-100 * fieldCounts.slice(0, i).reduce((sum, n) => sum + n, 0) / fieldTotal}
+                        />
+                      ))}
+                    </g>
+                  </svg>
+                  <div className="field-label">
+                    <NuclideSymbol
+                      nuclide={preset.parentNuclide}
+                      className="nuclide-symbol-field"
+                      language={language}
+                    />
+                    <small>{modeShort}</small>
+                  </div>
+                </div>
+                <button
+                  className="field-trigger"
+                  type="button"
+                  onClick={handleDetectorPulse}
+                  aria-label={t("検出パルスを表示", "Trigger a detector pulse")}
+                />
               </div>
-              <span className="field-hint">
-                {t("画面を押すと検出パルスを表示", "Press the field to trigger a detector pulse")}
-              </span>
+              <div className="field-caption">
+                <span>
+                  {t("経過", "Elapsed")} <b>{elapsed.toFixed(2)} × T½</b>
+                </span>
+                <span>
+                  <svg width="21" height="16" viewBox="0 0 21 16" fill="none" aria-hidden="true">
+                    <path d="M0 8h5l3-6 4 12 3-6h6" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                  </svg>
+                  {t("画面を押すと検出パルスを表示", "Press the field for a pulse")}
+                </span>
+              </div>
             </div>
           </div>
 

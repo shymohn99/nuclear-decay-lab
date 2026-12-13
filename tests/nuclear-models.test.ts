@@ -11,6 +11,7 @@ import {
 } from "../app/lib/nuclear-models.ts";
 import { createSeededRandom, experimentProvenanceRows, readExperimentQuery, toCsv, withExperimentQuery } from "../app/lib/experiment.ts";
 import { getLab } from "../app/lib/labs.ts";
+import { layoutNuclei } from "../app/labs/decay/particle-field.ts";
 import { MAP_RADIONUCLIDES } from "../app/radionuclides.ts";
 
 test("decay equations preserve half-life invariants", () => {
@@ -18,6 +19,25 @@ test("decay equations preserve half-life invariants", () => {
   assert.equal(decayProbability(1), 0.5);
   assert.equal(theoreticalPopulation(800, 1), 400);
   assert.equal(theoreticalPopulation(800, 2), 200);
+});
+
+test("the decay field keeps moving nuclei clear of the dial, edges and each other", () => {
+  for (const [w, h, radius, count] of [[276, 352, 64, 500], [693, 625, 100, 160], [920, 570, 104, 20]]) {
+    const points = layoutNuclei(w, h, radius, count, 228);
+    assert.equal(points.length, count);
+    assert.deepEqual(points, layoutNuclei(w, h, radius, count, 228));
+    assert.notDeepEqual(points, layoutNuclei(w, h, radius, count, 229));
+    for (const [i, point] of points.entries()) {
+      const { x, y, size, travel } = point;
+      const extent = size * 1.1 + travel;
+      assert.ok(size > 0 && Math.min(x, y, w - x, h - y) > extent);
+      assert.ok(Math.hypot(x - w / 2, y - h / 2) > radius + extent);
+      for (let j = 0; j < i; j++) {
+        const other = points[j];
+        assert.ok(Math.hypot(x - other.x, y - other.y) > extent + other.size * 1.1 + other.travel);
+      }
+    }
+  }
 });
 
 test("the seeded stream used by a Decay reset is repeatable", () => {
