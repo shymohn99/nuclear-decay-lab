@@ -131,6 +131,12 @@ scenario("Home preferences, animation controls and four previews", "/", async (p
   assert.equal(await el(".art-controls output").textContent(), initial);
   await el(".art-pause").click();
   await el(".labs-scroll").click();
+  assert.equal(await p.locator(".home-lab-card__preview .lab-preview svg").count(), 4);
+  assert.equal(await p.locator(".lab-preview--decay .ion").count(), 92);
+  assert.equal(await el(".lab-preview--atlas text").textContent(), "Co-60");
+  assert.ok(await p.locator(".lab-preview--detector .signal-ray").count() > 0);
+  assert.ok(await p.locator('.lab-preview--pulse .bin:not([height="0"])').count() > 12);
+  assert.equal(await el('.phenomena-footer a[href*="portfolio"]').getAttribute("href"), "https://shymohn99.github.io/portfolio/#works");
   await pressEach(p, ".home-lab-card__preview-trigger", 4);
   await p.keyboard.press("Escape");
   assert.equal(await p.locator('.home-lab-card__preview-trigger[aria-pressed="true"]').count(), 0);

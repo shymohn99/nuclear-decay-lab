@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { DetectorGraphic } from "./components/DetectorGraphic";
+import { binPulseEvents, generatePulseRun } from "./lib/nuclear-models";
 import { Icon } from "./components/LabTools";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { PhenomenaHeader, usePhenomenaLanguage } from "./components/PhenomenaShell";
 import OrbitalGallery from "./components/OrbitalGallery";
-import { translate } from "./lib/experiment";
+import { createSeededRandom, translate } from "./lib/experiment";
 import { LAB_REGISTRY, labPath, localize, type LabId } from "./lib/labs";
 
 const labCardCopy: Record<LabId, {
@@ -15,84 +17,132 @@ const labCardCopy: Record<LabId, {
   readout: { ja: string; en: string };
 }> = {
   decay: {
-    purpose: { ja: "一つずつのランダムな壊変から、指数曲線が現れる。", en: "Watch an exponential curve emerge from individual random decays." },
+    purpose: { ja: "半減期が過ぎると、原子核はいくつ残る？", en: "After one half-life, how many nuclei remain?" },
     time: "3 min",
-    readout: { ja: "粒子を走らせ、理論曲線と比べる", en: "Run particles and compare them with theory" },
+    readout: { ja: "試行ごとのばらつきと理論曲線を比べる", en: "Run particles and compare them with theory" },
   },
   atlas: {
-    purpose: { ja: "陽子数と中性子数の地図から、核種のつながりをたどる。", en: "Trace nuclide relationships on a proton–neutron map." },
+    purpose: { ja: "壊変すると、地図のどの核種に移る？", en: "Where does a nucleus move on the map when it decays?" },
     time: "4 min",
     readout: { ja: "核種を選び、親核種と娘核種を追う", en: "Select a nuclide and follow its family" },
   },
   detector: {
-    purpose: { ja: "距離・遮蔽・検出器で、応答がどう変わるか比べる。", en: "Compare how distance, shielding, and detector type change response." },
+    purpose: { ja: "距離や遮蔽材を変えると、検出器の反応はどう変わる？", en: "How does detector response change with distance and shielding?" },
     time: "3 min",
     readout: { ja: "仮想装置の条件を動かして比較する", en: "Change a virtual instrument and compare" },
   },
   pulse: {
-    purpose: { ja: "一つずつの検出イベントを積み、スペクトルを形づくる。", en: "Accumulate detection events into a spectrum." },
+    purpose: { ja: "測定を重ねると、どんなピークが見えてくる？", en: "What peaks appear as you collect more events?" },
     time: "4 min",
-    readout: { ja: "パルスを集め、構造が育つ様子を見る", en: "Collect pulses and watch structure grow" },
+    readout: { ja: "一件ずつ測定し、スペクトルを描く", en: "Collect pulses and watch structure grow" },
   },
 };
 
+// (Z, N[]) near Co-60 from app/radionuclides.ts (ICRP-107). Keep the full atlas out of the home bundle.
+const atlasPatch = [
+  [19, [19, 21, 23, 24, 25, 26, 27]],
+  [20, [21, 25, 27, 29]],
+  [21, [22, 23, 25, 26, 27, 28, 29]],
+  [22, [22, 23, 29, 30]],
+  [23, [24, 25, 26, 27, 29, 30]],
+  [24, [24, 25, 27, 31, 32]],
+  [25, [26, 27, 28, 29, 31, 32]],
+  [26, [26, 27, 29, 33, 34, 35, 36]],
+  [27, [28, 29, 30, 31, 33, 34, 35]],
+  [28, [28, 29, 31, 35, 37, 38]],
+  [29, [28, 30, 31, 32, 33, 35, 37, 38, 40]],
+  [30, [30, 31, 32, 33, 35, 39, 41, 42]],
+  [31, [33, 34, 35, 36, 37, 39, 41, 42, 43]],
+  [32, [34, 35, 36, 37, 39, 43, 45, 46]],
+  [33, [35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46]],
+  [34, [36, 37, 38, 39, 41, 45, 47]],
+  [35, [37, 38, 39, 40, 41, 42, 43, 45, 47, 48]],
+] as const;
+const atlasCells = atlasPatch.map(([z, neutrons]) =>
+  neutrons.map(n => `M${240 + (n - 33) * 13 - 4} ${105 - (z - 27) * 11 - 4}h8v8h-8Z`).join(""),
+).join("");
+
+const specimen = generatePulseRun({
+  sourceId: "cobalt-60", detector: "scintillator", measurementSeconds: 60,
+  backgroundRelativePerSecond: 3, resolutionScale: 0.8, seed: 2026,
+});
+const spectrum = binPulseEvents(specimen.events, specimen.maxEnergyKeV, 96);
+const maxBin = Math.max(1, ...spectrum);
+
+function makeField() {
+  const random = createSeededRandom(131);
+  const positions: {x:number; y:number; size:number; start:number}[] = [];
+  for (let i = 0; i < 1500 && positions.length < 92; i++) {
+    const x = Math.round(14 + random() * 452);
+    const y = Math.round(9 + random() * 189);
+    if (Math.hypot(x-240, y-105) < 76 || positions.some(p => Math.hypot(p.x-x, p.y-y) < 16)) continue;
+    positions.push({x, y, size: 2 + random(), start: -6 * random()});
+  }
+  return positions;
+}
+const nuclei = makeField();
+
 function LabPreview({ id }: Readonly<{ id: LabId }>) {
-  if (id === "decay") {
-    return (
-      <div className="lab-preview lab-preview--decay" aria-hidden="true">
-        <div className="preview-grid" />
-        {Array.from({ length: 18 }, (_, index) => (
-          <span className="preview-dot" key={index} style={{ "--dot-index": index } as CSSProperties} />
+  if (id === "decay") return (
+    <div className="lab-preview lab-preview--decay" aria-hidden="true">
+      <svg viewBox="0 0 480 210">
+        <defs>
+          <radialGradient id="sample-glow"><stop stopColor="white" stopOpacity=".94"/><stop offset=".25" stopColor="#ff896d" stopOpacity=".55"/><stop offset="1" stopColor="#ff5656" stopOpacity="0"/></radialGradient>
+          <radialGradient id="sample-blue"><stop stopColor="white"/><stop offset=".28" stopColor="#63edff" stopOpacity=".55"/><stop offset="1" stopColor="#32aaff" stopOpacity="0"/></radialGradient>
+        </defs>
+        {nuclei.map(({x,y,size,start}, i) => (
+          <g key={i} className="ion" style={{animationDelay: start.toFixed(2)+"s"}}>
+            <circle cx={x} cy={y} r={+(size*4.9).toFixed(2)} fill={i%3 ? "url(#sample-glow)" : "url(#sample-blue)"}/>
+            <circle cx={x} cy={y} r={+size.toFixed(2)} fill={i%3 ? "#fff0d8" : "#b9faff"}/>
+          </g>
         ))}
-        <svg viewBox="0 0 240 100" preserveAspectRatio="none">
-          <path className="preview-curve-guide" d="M4 8 C48 50 96 76 236 92" />
-          <path className="preview-curve" d="M4 8 C48 50 96 76 236 92" />
-        </svg>
-      </div>
-    );
-  }
-
-  if (id === "atlas") {
-    return (
-      <div className="lab-preview lab-preview--atlas" aria-hidden="true">
-        <div className="preview-grid" />
-        <svg viewBox="0 0 240 120" preserveAspectRatio="none">
-          <path className="preview-atlas-band" d="M8 105 C54 102 67 69 111 70 C154 70 166 28 232 15" />
-          <path className="preview-atlas-route" d="M52 91 L77 78 L101 78 L126 62 L151 62 L175 45" />
-        </svg>
-        {["a", "b", "c", "d", "e", "f"].map((key, index) => (
-          <span className={`preview-dot preview-dot--${key}`} key={key} style={{ "--dot-index": index } as CSSProperties} />
-        ))}
-        <span className="preview-atlas-cursor" />
-      </div>
-    );
-  }
-
-  if (id === "detector") {
-    return (
-      <div className="lab-preview lab-preview--detector" aria-hidden="true">
-        <div className="preview-grid" />
-        <span className="preview-source"><i /></span>
-        <span className="preview-wave preview-wave--one" />
-        <span className="preview-wave preview-wave--two" />
-        <span className="preview-wave preview-wave--three" />
-        <span className="preview-shield" />
-        <span className="preview-detector"><i /><i /><i /><i /></span>
-      </div>
-    );
-  }
-
+        <g transform="translate(240,105)">
+          <circle r="66" stroke="#6788bd" strokeWidth="4" strokeDasharray="1 4" fill="none"/>
+          <circle r="59" fill="#091229" stroke="#73deff" strokeWidth="2"/>
+          <circle r="59" fill="none" stroke="#ff7369" strokeWidth="3" strokeDasharray="248 371" transform="rotate(-90)"/>
+          <text fontSize="36" x="0" y="10" fill="white" textAnchor="middle" fontWeight="620">¹³¹I</text>
+          <text fontSize="15" x="0" y="35" fill="#99b2d5" textAnchor="middle">β⁻</text>
+        </g>
+      </svg>
+    </div>
+  );
+  if (id === "atlas") return (
+    <div className="lab-preview lab-preview--atlas" aria-hidden="true">
+      <svg viewBox="0 0 480 210">
+        <path d="M240 4V206M20 105H460" stroke="#84dcef" opacity=".54" strokeDasharray="3 5"/>
+        <path d={atlasCells} fill="currentColor" fillOpacity=".65"/>
+        <circle className="cell-ping" cx="240" cy="105" r="16" fill="none" stroke="#78dbff" strokeWidth="2"/>
+        <circle cx="240" cy="105" r="8" fill="#ffe1a6" stroke="#fff" strokeWidth="2"/>
+        <g transform="translate(265 118)">
+          <rect width="111" height="41" rx="6" fill="#17396b" stroke="#73adf2"/>
+          <text x="55" y="28" textAnchor="middle" fill="white" fontSize="22" fontWeight="660">Co-60</text>
+        </g>
+        <g fontSize="15" fontWeight="600" fill="#9db8dc"><text x="36" y="28">Z</text><text x="429" y="190">N</text></g>
+      </svg>
+    </div>
+  );
+  if (id === "detector") return (
+    <div className="lab-preview lab-preview--detector" aria-hidden="true">
+      <DetectorGraphic distanceCm={82} hasShield thicknessMm={10} transmission={0.65}/>
+    </div>
+  );
   return (
     <div className="lab-preview lab-preview--pulse" aria-hidden="true">
-      <div className="preview-grid" />
-      <svg className="preview-pulse-line" viewBox="0 0 240 68" preserveAspectRatio="none">
-        <path d="M0 56 L31 56 L35 50 L39 56 L70 56 L75 12 L80 56 L113 56 L119 32 L125 56 L155 56 L159 43 L164 56 L240 56" />
+      <svg viewBox="0 0 480 210">
+        <defs><linearGradient id="pulse-fill" x2="0" y2="1"><stop stopColor="#d4caff"/><stop offset="1" stopColor="#747bff"/></linearGradient></defs>
+        <text x="32" y="40" fill="#dcd5ff" fontSize="20" fontWeight="620">Co-60</text>
+        <text x="32" y="64" fill="#a2afd1" fontSize="14">{specimen.source.peaks.map(peak => peak.energyKeV).join(" / ")} keV</text>
+        <path d="M30 180H450" stroke="#6186b9"/>
+        {specimen.source.peaks.map(peak => {
+          const x = 30 + peak.energyKeV * 420 / specimen.maxEnergyKeV;
+          return <path key={peak.energyKeV} d={`M${x} 24V180`} stroke="#e0d6ff" opacity=".52" strokeDasharray="3 5"/>;
+        })}
+        {spectrum.map((count,index) => {
+          const h = Math.round(count / maxBin * 142);
+          return <rect key={index} className="bin" x={30+index*4.375} y={180-h} width="3.45" height={h} rx="1.3"
+            fill="url(#pulse-fill)" style={{ animationDelay: `-${index%7 * 90}ms` }}/>;
+        })}
       </svg>
-      <div className="preview-spectrum">
-        {[3, 5, 8, 11, 15, 21, 32, 48, 68, 82, 61, 38, 25, 18, 14, 11, 9, 8, 7, 6, 8, 15, 30, 57, 76, 49, 24, 13, 8, 5].map((height, index) => (
-          <i className="preview-bar" key={index} style={{ "--bar-height": `${height}%`, "--bar-index": index } as CSSProperties} />
-        ))}
-      </div>
     </div>
   );
 }
@@ -162,7 +212,7 @@ export default function PhenomenaHome() {
           <div className="home-lab-grid" role="group" aria-label={translate(language, "実験を選択", "Select a lab")}>
             {LAB_REGISTRY.map((lab) => {
               const copy = labCardCopy[lab.id];
-              const isActive = (activeLab ?? pinnedLab) === lab.id;
+              const isActive = (pinnedLab ?? activeLab) === lab.id;
               return (
                 <article
                   className={`home-lab-card home-lab-card--${lab.id}${isActive ? " is-active" : ""}`}
@@ -224,7 +274,7 @@ export default function PhenomenaHome() {
 
       <footer className="phenomena-footer">
         <div><strong>PHENOMENA</strong><span>© 2026 Shymohn</span></div>
-        <p>{translate(language, "目に見えない現象を、自分の手で確かめよう。", "Make the invisible tangible.")}</p>
+        <p><a href="https://shymohn99.github.io/portfolio/#works">{translate(language, "制作者と作品について", "About the creator and the project")} <span aria-hidden="true">↗</span></a></p>
         <Link href="/about">{translate(language, "モデル解説", "About the models")} <span aria-hidden="true">→</span></Link>
       </footer>
     </div>
