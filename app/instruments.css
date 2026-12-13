@@ -140,7 +140,12 @@
 .lab-page .settings-pane button small { font: 500 11px/1.45 var(--sans); color: inherit; opacity: .9; }
 .lab-page .settings-pane .source-options button { min-height: 48px; }
 .setting-hint { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 8px 0 0; }
-.lab-page .settings-pane .detector-options button, .lab-page .pulse-detector-options button { min-height: 70px; }
+.lab-page .settings-pane .detector-options button, .lab-page .pulse-detector-options button {
+  min-height: 70px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.lab-page .settings-pane :is(.detector-options,.pulse-detector-options) button strong { text-wrap: balance; }
+.lab-page .settings-pane .detector-options button span { white-space: nowrap; }
+.lab-page .settings-pane .shield-options button { padding-inline: 2px; }
 .lab-page .settings-pane .detector-options button span, .lab-page .pulse-detector-options button span { font-size: 14px; }
 .lab-page .settings-pane :is(.source-options, .detector-options, .shield-options, .pulse-speed-options, .pulse-detector-options) button[aria-pressed="true"],
 .lab-page .atlas-view-toggle button[aria-pressed="true"], .lab-page .speed-presets button[aria-pressed="true"],
@@ -193,7 +198,17 @@
 .lab-page .comparison-scope button { font-size: 13px; }
 .lab-page .comparison-scope button[aria-pressed="true"] { color: #f0f6ff; background: #162b50; }
 .lab-page .comparison-scope small { font-size: 12px; padding-top: 6px; }
-.lab-page .detector-workbench .detector-readouts { border-radius: 8px; }
+.lab-page .detector-workbench .detector-readouts {
+  margin-top: 0; overflow: clip; border: 1px solid var(--line); border-radius: 8px;
+  gap: 1px; background: var(--line); grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.lab-page .detector-workbench .detector-readouts article {
+  background: var(--surface); display: flex; flex-direction: column; align-items: start; gap: 5px;
+  min-height: 0; padding: 15px; border: 0;
+}
+.lab-page .detector-workbench .detector-readouts article > small { margin-top: auto; }
+.lab-page .detector-workbench .detector-readouts strong { white-space: nowrap; }
+.lab-page .detector-workbench .detector-readouts strong small { margin-left: 3px; }
 .lab-page .detector-workbench .detector-readouts :is(span,small) { font: 500 12px/1.45 var(--sans); }
 .lab-page .detector-workbench .detector-readouts strong { font: 570 24px/1.3 var(--sans); }
 
@@ -336,8 +351,61 @@
 .lab-shell .formula :is(span,small) { font: 520 13px/1.6 var(--sans); color: var(--body); }
 .lab-shell .formula code { color: var(--signal); }
 
+/* Keep the plot in view when moving between observation times. */
+.lab-shell .data-section {
+  display: grid; grid-template-columns: minmax(0,1fr) clamp(255px, 25%, 325px);
+  gap: 16px; padding: 28px 0 48px; background: transparent;
+}
+.data-section > :is(.section-heading,.observe-at,.formula) { grid-column: 1 / -1; }
+.lab-shell .data-section .section-heading { gap: 10px 28px; align-items: center; margin: 0; }
+.lab-shell .section-heading h2 { margin: 5px 0 0; font: 600 clamp(26px, 2.6vw, 39px)/1.25 var(--sans); }
+.lab-shell .observe-at { padding: 0; }
+.lab-shell .chart-panel { min-width: 0; margin: 0; padding: 16px; align-self: stretch; border-radius: 10px; }
+.lab-shell .chart-meta { gap: 10px 14px; font-size: 12px; }
+.lab-shell .chart-meta button { min-height: 38px; }
+.lab-shell .chart-meta strong { font: 520 12px var(--sans); font-variant-numeric: tabular-nums; width: auto; }
+.lab-shell .decay-chart { min-width: 0; margin-top: 14px; }
+.lab-shell .decay-chart text { font: 520 12px var(--sans); font-variant-numeric: tabular-nums; }
+.lab-shell .chart-grid-line { stroke: var(--line); }
+.lab-shell .chart-axis,.lab-shell .chart-tick { stroke: var(--line-strong); }
+.lab-shell .observed-point { opacity: .9; stroke: var(--paper-soft); }
+.lab-shell .data-section .stats-grid {
+  display: grid; grid-template-columns: minmax(0,1fr); min-width: 0;
+  background: var(--line); overflow: clip; gap: 1px; border-radius: 10px; border: 1px solid var(--line);
+}
+.lab-shell .stats-grid article {
+  background: var(--paper-soft); border: 0; padding: 14px 17px; align-content: center; gap: 5px;
+}
+.lab-shell .stats-grid :is(span,small) { font: 500 12px/1.4 var(--sans); }
+.lab-shell .stats-grid strong { font: 560 clamp(19px,1.8vw,25px)/1.35 var(--sans); font-variant-numeric: tabular-nums; }
+.lab-shell .data-section .formula { margin: 0; }
+@media (max-width: 920px) {
+  .lab-shell .data-section { grid-template-columns: minmax(0,1fr); padding-block: 18px 36px; gap: 12px; }
+  .lab-shell .data-section .stats-grid { grid-template-columns: 1.5fr 1fr 1fr; }
+  .lab-shell .data-section .section-heading { grid-template-columns: minmax(0,1fr); gap: 5px; }
+}
+@media (max-width: 680px) {
+  .lab-shell .data-section .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .lab-shell .stats-grid article { padding: 11px 12px; gap: 4px; }
+  .lab-shell .stats-grid article:first-child { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; }
+  .lab-shell .stats-grid article:first-child > small { margin-left: auto; }
+  .lab-shell .stats-grid strong { font-size: 18px; }
+  .lab-shell .chart-panel { padding: 12px; }
+  .lab-shell .chart-meta { justify-content: space-between; gap: 8px; }
+  .lab-shell .chart-meta strong { margin-left: 0; font-size: 11px; }
+  .lab-shell .chart-meta span { gap: 4px; }
+  .lab-shell .chart-meta i { width: 15px; }
+  .lab-shell .chart-meta button { padding-inline: 8px; }
+  .lab-shell .observe-at { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px 8px; }
+  .lab-shell .observe-at [role="group"] { grid-column: 1 / -1; grid-row: 2; }
+  .lab-shell .observe-at .observe-play { min-width: 92px; }
+  .lab-shell .observe-at p { line-height: 1.4; }
+}
+
 /* The picker keeps a separate selection until the user applies it. */
-.lab-page .nuclide-picker { width: min(990px, 100% - 32px); }
+.lab-page .nuclide-picker {
+  width: min(990px, 100% - 32px); inset-block: max(4dvh, (100dvh - 960px)/2) auto; margin-block: 0;
+}
 .picker-sheet { display: flex; flex-direction: column; max-height: min(92dvh, 960px); }
 .picker-sheet > header, .picker-actions { padding: 14px 22px; flex: none; }
 .picker-body { padding: 0 22px 18px; overflow-y: auto; overscroll-behavior: contain; }
@@ -358,10 +426,14 @@
 .picker-sheet .nuclide-table-meta { margin-bottom: 10px; }
 .picker-sheet .catalog-view-toggle button { font: 600 13px/1.5 var(--sans); min-height: 36px; }
 .picker-sheet .nuclide-map-wrap { background: var(--paper-soft); }
-.picker-matches { min-height: 165px; }
+.picker-matches { min-height: 88px; }
 .picker-matches p { color: var(--muted); font-size: 13px; padding-block: 3px 11px; }
-.picker-matches button { display: grid; grid-template-columns: minmax(70px,1fr) 2fr auto; align-items: center; min-height: 43px; width: 100%; gap: 10px; border-top: 1px solid var(--line); text-align: left; font-size: 13px; padding-inline: 9px; }
+.picker-matches button { display: grid; grid-template-columns: minmax(68px,1fr) 1.5fr 1.75fr auto; align-items: center; min-height: 52px; width: 100%; gap: 10px; border-top: 1px solid var(--line); text-align: left; font-size: 13px; padding-inline: 9px; }
+.picker-matches small { font-size: 12px; color: var(--body); }
 .picker-matches button:hover { color: var(--signal); background: var(--hover); }
+.picker-sheet .nuclide-table tbody tr { position: relative; }
+.picker-sheet .nuclide-table .nuclide-select::after { content: ""; position: absolute; inset: 0; }
+.picker-sheet .nuclide-table tr:focus-within { outline: 2px solid var(--signal); outline-offset: -2px; }
 .picker-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); gap: 8px; }
 .picker-actions > span { display: flex; gap: 6px 12px; align-items: baseline; flex-wrap: wrap; }
 .picker-actions small { color: var(--body); line-height: 1.35; }
@@ -471,19 +543,21 @@
   .picker-sheet .nuclide-table td :is(.nuclide-select,.daughter-cell) > span:last-child { font-size: 11px; }
   .picker-sheet .nuclide-table td:first-child { position: static; }
   .lab-page .picker-search input { font-size: 16px; }
+  .picker-matches button { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 10px; padding: 10px 5px; }
+  .picker-matches button span { grid-row: 2; font-size: 12px; color: var(--body); }
+  .picker-matches button :is(small,svg) { grid-row: 1 / 3; }
   .lab-page .plot-toolbar .selected-coordinates { display: grid; gap: 1px; }
   .lab-page .plot-toolbar strong { font-size: 20px; }
   .lab-page .plot-toolbar span { font-size: 11px; }
   .lab-page .settings-toggle { font-size: 12px; padding: 9px 12px; }
   .lab-page .instrument-grid .console-pane, .lab-page .settings-pane { padding: 13px; gap: 14px; }
-  .lab-page .settings-pane .detector-options button span { grid-area: auto; }
-  .lab-page .settings-pane .detector-options button { grid-template-columns: minmax(0,1fr); }
+  .lab-page .settings-pane .shield-options button span { font-size: 11px; }
   .lab-page .seed-input { grid-template-columns: auto minmax(75px,1fr); }
   .lab-page .seed-input button { grid-column: 1 / -1; }
   .lab-page .settings-pane .source-options button { border-bottom-width: 1px; }
   .lab-page .settings-pane .source-options strong { font-size: 12px; }
   .lab-page .comparison-scope { padding: 14px; }
-  .lab-page .detector-workbench .detector-readouts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .lab-page .detector-workbench .detector-readouts article { padding: 11px; }
   .lab-page .detector-workbench .detector-readouts strong { font-size: 20px; }
   .lab-page .detector-workbench .detector-readouts :is(span,small) { font-size: 11px; }
   .lab-page .instrument-labels { font-size: 12px; }

@@ -505,7 +505,11 @@ scenario("Mobile observation, guide, preview, cancellation, confirmation and sec
   await p.keyboard.press("Escape");
   await el(".change-nuclide").click();
   const before = await el(".field-caption b").textContent();
-  await el("#picker-query").fill("ウラン238");
+  const search = el("#picker-query");
+  const origin = (await search.boundingBox()).y;
+  await search.fill("ウラン238");
+  await el(".picker-matches button small").waitFor();
+  assert.ok(Math.abs((await search.boundingBox()).y - origin) < 2);
   await el(".picker-matches button").click();
   assert.equal(await el(".picker-actions b").textContent(), "U-238");
   assert.equal(await el(".field-caption b").textContent(), before);
@@ -520,6 +524,13 @@ scenario("Mobile observation, guide, preview, cancellation, confirmation and sec
   await pressEach(p, ".speed-presets button", 4);
   await el('.decay-index a[href="#observation"]').click();
   await el('.decay-index a[href="#observation"][aria-current="location"]').waitFor();
+  await p.waitForFunction(() => {
+    const box = document.querySelector("#observation .decay-chart").getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight;
+  });
+  const plot = await el("#observation .decay-chart").boundingBox();
+  console.log("Mobile plot", plot);
+  assert.ok(plot.height >= 200);
 }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 scenario("Mobile Detector and Pulse retain input when toggling between results and settings", "/labs/detector/", async (p, el) => {
@@ -532,6 +543,13 @@ scenario("Mobile Detector and Pulse retain input when toggling between results a
     const graphic = await el(lab === "pulse" ? ".pulse-spectrum svg" : ".apparatus-view svg").boundingBox();
     console.log("First view", lab, graphic);
     assert.ok(graphic.y < 844);
+    if (lab === "detector") {
+      await el(".comparison-scope button", 1).tap();
+      const widths = await p.locator(".detector-workbench .detector-readouts strong")
+        .evaluateAll(items => items.map(node => node.scrollWidth - node.clientWidth));
+      assert.equal(widths.length, 4);
+      assert.ok(widths.every(overflow => overflow <= 1));
+    }
     await toggle.tap();
     assert.ok(await form.isVisible());
     const choice = el(".source-options button", 1);

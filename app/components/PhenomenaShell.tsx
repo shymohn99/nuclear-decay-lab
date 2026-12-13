@@ -293,7 +293,7 @@ export function LabStateTools<T>({ lab, language, state, onRestore, restoreOnMou
 
 const guides = {
   decay: [
-    ["放射性壊変を観察し、半減期ごとに残る原子核の数を比べます。", "Watch nuclei decay and compare how many remain after each half-life."],
+    ["半減期ごとに、残った原子核の数を比べます。", "Watch nuclei decay and compare how many remain after each half-life."],
     ["「核種を変更」で調べたい核種を選びます。粒子の色が変わると、壊変が起きた印です。", "Choose a nuclide. A dot changes color when its nucleus decays."],
     ["「1 T½」で半減期が1回経過した時点に移動します。親核種はいくつ残りましたか？", "Select 1 T½ to pause after one half-life. How many parent nuclei remain?"],
     ["グラフで理論曲線と比べます。リセットで別の試行、同じシードで再生すると同じ試行を観察できます。", "Compare your run with the theory curve. Reset for a new trial or replay the same seed."],
@@ -311,7 +311,7 @@ const guides = {
     ["比較グラフの行から検出器を切り替えられます。数値は教育用の相対値です。", "Select a comparison bar to switch detectors. These are relative model values."],
   ],
   pulse: [
-    ["イベントを積み重ねて、スペクトルのピークが現れる様子を観察します。", "See peaks emerge as the spectrum fills one event at a time."],
+    ["測定を重ね、スペクトルのピークを観察します。", "See peaks emerge as the spectrum fills one event at a time."],
     ["「蓄積を開始」で再生します。「1件進める」でイベントを個別に確認できます。", "Start accumulation or step through individual events."],
     ["スペクトルの棒を選ぶと、そのエネルギー区間の件数を確認できます。", "Select a bar to inspect the count in that energy bin."],
     ["検出器や分解能を変えて、ピークの広がりを比べます。条件を変えると新しい試行になります。", "Change the detector or resolution to start a new trial and compare peak widths."],

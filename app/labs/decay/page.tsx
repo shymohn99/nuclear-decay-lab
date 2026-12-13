@@ -1900,6 +1900,7 @@ function NuclidePicker({ initial, language, apply, dismiss }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [preset, selectPreset] = useState(initial);
   const [query, setQuery] = useState("");
+  const body = useRef<HTMLDivElement>(null);
   const [catalogView, setCatalogView] = useState<CatalogView>("table");
   const t = (ja: string, en: string) => localize(language, ja, en);
   const locale = language === "ja" ? "ja-JP" : "en-US";
@@ -1926,6 +1927,7 @@ function NuclidePicker({ initial, language, apply, dismiss }: {
   const choose = (next: IsotopePreset) => {
     selectPreset(next);
     setQuery("");
+    body.current?.scrollTo({ top: 0 });
   };
   return (
     <dialog ref={dialog} className="lab-dialog nuclide-picker" aria-labelledby="picker-title"
@@ -1935,7 +1937,7 @@ function NuclidePicker({ initial, language, apply, dismiss }: {
           <h2 id="picker-title">{t("核種を変更", "Change nuclide")}</h2>
           <button type="button" className="dialog-close" aria-label={t("キャンセル", "Cancel")} onClick={close}><Icon name="close"/></button>
         </header>
-        <div className="picker-body">
+        <div className="picker-body" ref={body}>
           <label className="picker-search">
             <Icon name="search"/>
             <input type="search" value={query} id="picker-query" autoComplete="off"
@@ -1949,11 +1951,13 @@ function NuclidePicker({ initial, language, apply, dismiss }: {
               }} />
           </label>
           {searchKey ? <div className="picker-matches">
-            <p role="status">{matches.length ? t(`${matches.length}件`, `${matches.length} matches`) : t("該当する核種はありません。", "No matches.")}</p>
+            <p role="status">{matches.length ? t(`${matches.length}件　候補を選んでください`, `${matches.length} matches · Select a nuclide`) : t("該当なし。「ウラン」「131I」「β⁻」などで検索できます。", "No match. Try uranium, 131I or β⁻.")}</p>
             {matches.map(item =>
               <button key={item.key} type="button" onClick={() => choose(item)}>
                 <strong>{item.parentNuclide.element}-{item.parentNuclide.massNumber}</strong>
-                <span>{localizeModeLabel(item.modeLabel, language)}</span><Icon name="next"/>
+                <span>{localizeModeLabel(item.modeLabel, language)}</span>
+                    <small>T½ {formatNumber(item.halfLife, language)} {localizeUnit(item.unit, language)}</small>
+                    <Icon name="next"/>
               </button>
             )}
           </div> : <div className="nuclide-catalog">
@@ -2541,11 +2545,24 @@ export default function Home() {
     : localizeModeLabel(preset.modeLabel.split("（")[0], language)
         .replace("β⁺ decay / electron capture", "β⁺ / EC");
 
+  const chartRef = useRef<SVGSVGElement>(null);
+  const [chartWidth, setChartWidth] = useState(760);
+  useEffect(() => {
+    const panel = chartRef.current?.parentElement;
+    if (!panel) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const pixels = Math.round(entry.contentRect.width);
+      if (pixels > 0) setChartWidth(Math.min(1040, Math.max(250, pixels)));
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
   const chart = useMemo(() => {
-    const width = 760;
-    const height = 280;
-    const left = 58;
-    const right = 24;
+    const width = chartWidth;
+    const height = Math.max(224, Math.min(312, Math.round(width * .41)));
+    const left = 46;
+    const right = 15;
     const top = 20;
     const bottom = 44;
     // A fast simulation can run millions of half-lives past the last parent.
@@ -2638,7 +2655,7 @@ export default function Home() {
       plotWidth,
       plotHeight,
     };
-  }, [atomCount, chartScale, elapsed, history, remaining]);
+  }, [atomCount, chartScale, chartWidth, elapsed, history, remaining]);
 
   return (
     <>
@@ -3156,26 +3173,16 @@ export default function Home() {
                   "Compare the remaining fraction of the initial nuclide with theory. The particle ring shows the share at each stage.",
                 )
               : t(
-                  "点と実線は今回の観測値、破線は理論値です。リセットすると別の試行と比較できます。",
+                  "実線は今回の観測値、破線は理論値です。",
                   "Points and the solid line show the observed values. The dashed line shows the theoretical curve.",
                 )}
           </p>
         </div>
 
-            <div className="formula">
-              <span>{t("壊変の法則", "Decay law")}</span>
-              <code>N(t) = N₀ · 2<sup>−t / T½</sup></code>
-              <small>
-                {t(
-                  "半減期 T½ ごとに、親核種の数は平均で半分になります。",
-                  "After each half-life T½, half of the parent nuclei remain on average.",
-                )}
-              </small>
-            </div>
-        <div className="observe-at">
+            <div className="observe-at">
           <div>
             <strong>{t("半減期ごとに見る", "Inspect by half-life")}</strong>
-            <p>{t("時点を選ぶと同じ試行をそこで一時停止します。", "Choose a time to pause the same run at that point.")}</p>
+            <p>{t("見たい時点を選ぶと一時停止します。", "Choose a time to pause the same run at that point.")}</p>
           </div>
           <div role="group" aria-label={t("観測時点", "Observation time")}>
             {[0, 1, 2, 3].map(n => <button type="button" key={n}
@@ -3187,39 +3194,6 @@ export default function Home() {
             {paused ? t("▶ 再開", "▶ Resume") : t("Ⅱ 一時停止", "Ⅱ Pause")}
           </button>
         </div>
-        <div className="stats-grid">
-          <article>
-            <span>{t("経過時間", "Elapsed time")}</span>
-            <strong>{formatElapsed(elapsed, preset, language)}</strong>
-            <small>
-              {simulationMode === "chain"
-                ? t(
-                    `${formatHalfLives(elapsed)} × ${preset.parent}のT½`,
-                    `${formatHalfLives(elapsed)} × ${presetParentName} T½`,
-                  )
-                : `${formatHalfLives(elapsed)} × T½`}
-            </small>
-          </article>
-          <article>
-            <span>
-              {simulationMode === "chain"
-                ? t("初期核種に残る原子核", "Nuclei in initial nuclide")
-                : t("未壊変の原子核", "Undecayed nuclei")}
-            </span>
-            <strong>{remaining}<small> / {atomCount}</small></strong>
-            <small>{remainingPercent.toFixed(1)}%</small>
-          </article>
-          <article>
-            <span>
-              {simulationMode === "chain"
-                ? t("系列へ移った原子核", "Nuclei moved into chain")
-                : t("壊変した原子核", "Decayed nuclei")}
-            </span>
-            <strong>{decayed}</strong>
-            <small>{t("理論上は", "Expected")} {Math.round(atomCount - expected)}</small>
-          </article>
-        </div>
-
         <div className="chart-panel">
           <div className="chart-meta">
             <span><i className="observed-line" style={{ backgroundColor: parentColor }} />{t("観測値", "Observed")}</span>
@@ -3250,6 +3224,7 @@ export default function Home() {
               "All initial nuclei have decayed. The graph focuses on the interval in which they decayed.")}
           </p>}
           <svg
+            ref={chartRef}
             className="decay-chart"
             viewBox={`0 0 ${chart.width} ${chart.height}`}
             role="img"
@@ -3281,7 +3256,7 @@ export default function Home() {
                 </g>
               );
             })}
-            {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+            {(chart.width < 440 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((ratio) => {
               const x = chart.left + ratio * chart.plotWidth;
               return (
                 <g key={ratio}>
@@ -3292,7 +3267,7 @@ export default function Home() {
                     y1={chart.height - chart.bottom}
                     y2={chart.height - chart.bottom + 6}
                   />
-                  <text className="x-tick-label" x={x} y={chart.height - 18}>
+                  <text className="x-tick-label" style={{ textAnchor: ratio === 1 ? "end" : ratio === 0 ? "start" : "middle" }} x={x} y={chart.height - 18}>
                     {simulationMode === "chain"
                       ? (chart.maxT * ratio * preset.halfLife).toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 3 })
                       : (chart.maxT * ratio).toLocaleString(locale, { maximumFractionDigits: 2, notation: chart.maxT > 10000 ? "compact" : "standard" })}
@@ -3338,6 +3313,49 @@ export default function Home() {
             </text>
           </svg>
         </div>
+        <div className="stats-grid">
+          <article>
+            <span>{t("経過時間", "Elapsed time")}</span>
+            <strong>{formatElapsed(elapsed, preset, language)}</strong>
+            <small>
+              {simulationMode === "chain"
+                ? t(
+                    `${formatHalfLives(elapsed)} × ${preset.parent}のT½`,
+                    `${formatHalfLives(elapsed)} × ${presetParentName} T½`,
+                  )
+                : `${formatHalfLives(elapsed)} × T½`}
+            </small>
+          </article>
+          <article>
+            <span>
+              {simulationMode === "chain"
+                ? t("初期核種に残る原子核", "Nuclei in initial nuclide")
+                : t("未壊変の原子核", "Undecayed nuclei")}
+            </span>
+            <strong>{remaining}<small> / {atomCount}</small></strong>
+            <small>{remainingPercent.toFixed(1)}%</small>
+          </article>
+          <article>
+            <span>
+              {simulationMode === "chain"
+                ? t("系列へ移った原子核", "Nuclei moved into chain")
+                : t("壊変した原子核", "Decayed nuclei")}
+            </span>
+            <strong>{decayed}</strong>
+            <small>{t("理論上は", "Expected")} {Math.round(atomCount - expected)}</small>
+          </article>
+        </div>
+
+        <div className="formula">
+              <span>{t("壊変の法則", "Decay law")}</span>
+              <code>N(t) = N₀ · 2<sup>−t / T½</sup></code>
+              <small>
+                {t(
+                  "半減期 T½ ごとに、親核種の数は平均で半分になります。",
+                  "After each half-life T½, half of the parent nuclei remain on average.",
+                )}
+              </small>
+            </div>
       </section>
 
       <NuclideGenealogy
