@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
+import { PhenomenaHeader, LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
 import { createSeededRandom, downloadCsv, experimentProvenanceRows, readExperimentQuery, replaceExperimentQuery } from "../../lib/experiment";
 import { decayProbability, theoreticalPopulation } from "../../lib/nuclear-models";
 import { getLab, type Language } from "../../lib/labs";
@@ -2512,46 +2512,7 @@ export default function Home() {
       }
     >
       <a className="skip-link" href="#simulator">{t("シミュレーターへ移動", "Skip to simulator")}</a>
-      <header className="lab-header">
-        <Link
-          className="brand"
-          href="/"
-          aria-label={t("Phenomenaのホーム", "Phenomena home")}
-        >
-          <span>PHENOMENA / LAB 01</span>
-        </Link>
-        <div className="header-actions">
-          <div
-            className="language-toggle"
-            role="group"
-            aria-label={t("表示言語", "Display language")}
-          >
-            <button
-              type="button"
-              aria-label={t("日本語", "Japanese")}
-              aria-pressed={language === "ja"}
-              onClick={() => setLanguage("ja")}
-            >
-              JPN
-            </button>
-            <button
-              type="button"
-              aria-label="English"
-              aria-pressed={language === "en"}
-              onClick={() => setLanguage("en")}
-            >
-              ENG
-            </button>
-          </div>
-          <nav className="header-links" aria-label={t("Labナビゲーション", "Lab navigation")}>
-            <span aria-current="page">01 / Decay</span>
-            <Link href="/labs/atlas">02 / Atlas</Link>
-            <Link href="/labs/detector">03 / Detector</Link>
-            <Link href="/labs/pulse">04 / Pulse</Link>
-            <Link href="/about#decay">{t("モデルを確認", "Inspect model")} <span aria-hidden="true">↗</span></Link>
-          </nav>
-        </div>
-      </header>
+      <PhenomenaHeader language={language} onLanguageChange={setLanguage} currentLab={decayLab} />
 
       <section className="hero-copy" aria-labelledby="page-title">
         <div className="decay-hero-index">

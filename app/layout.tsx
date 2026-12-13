@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./visual.css";
 import { siteBasePath, siteOrigin, socialImagePath } from "./lib/site";
 const title = "Phenomena | Foundation v1";
 const description =
@@ -59,8 +60,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f1efe8",
-  colorScheme: "light",
+  themeColor: "#050609",
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({
@@ -69,7 +70,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja">
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem('phenomena-theme')==='light')document.documentElement.dataset.theme='light'}catch{}` }} />
+      </head>
       <body>{children}</body>
     </html>
   );

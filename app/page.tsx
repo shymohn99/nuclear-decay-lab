@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type PointerEvent } from "react";
-import { LanguageToggle, usePhenomenaLanguage } from "./components/PhenomenaShell";
+import { PhenomenaHeader, usePhenomenaLanguage } from "./components/PhenomenaShell";
+import OrbitalGallery from "./components/OrbitalGallery";
 import { translate } from "./lib/experiment";
 import { LAB_REGISTRY, labPath, localize, type LabId } from "./lib/labs";
 
@@ -14,22 +15,22 @@ const labCardCopy: Record<LabId, {
 }> = {
   decay: {
     purpose: { ja: "一つずつのランダムな壊変から、指数曲線が現れる。", en: "Watch an exponential curve emerge from individual random decays." },
-    time: "3 MIN",
+    time: "3 min",
     readout: { ja: "粒子を走らせ、理論曲線と比べる", en: "Run particles and compare them with theory" },
   },
   atlas: {
     purpose: { ja: "陽子数と中性子数の地図から、核種のつながりをたどる。", en: "Trace nuclide relationships on a proton–neutron map." },
-    time: "4 MIN",
+    time: "4 min",
     readout: { ja: "核種を選び、親核種と娘核種を追う", en: "Select a nuclide and follow its family" },
   },
   detector: {
     purpose: { ja: "距離・遮蔽・検出器で、応答がどう変わるか比べる。", en: "Compare how distance, shielding, and detector type change response." },
-    time: "3 MIN",
+    time: "3 min",
     readout: { ja: "仮想装置の条件を動かして比較する", en: "Change a virtual instrument and compare" },
   },
   pulse: {
     purpose: { ja: "一つずつの検出イベントを積み、スペクトルを形づくる。", en: "Accumulate detection events into a spectrum." },
-    time: "4 MIN",
+    time: "4 min",
     readout: { ja: "パルスを集め、構造が育つ様子を見る", en: "Collect pulses and watch structure grow" },
   },
 };
@@ -119,55 +120,44 @@ export default function PhenomenaHome() {
   return (
     <div className="phenomena-app phenomena-home home-index">
       <a className="skip-link" href="#labs">{translate(language, "Labを選ぶ", "Skip to labs")}</a>
-      <header className="phenomena-header">
-        <Link className="phenomena-wordmark" href="/" aria-label="Phenomena home">
-          <span>PHENOMENA</span>
-          <small>MAKE THE INVISIBLE TANGIBLE</small>
-        </Link>
-        <div className="phenomena-current-lab">
-          <span>FOUNDATION v1</span>
-          <strong>{translate(language, "4つの観察装置", "Four instruments")}</strong>
-        </div>
-        <div className="phenomena-header-actions">
-          <nav className="phenomena-nav" aria-label={translate(language, "ページ内ナビゲーション", "Page navigation")}>
-            <a href="#labs">04 LABS</a>
-            <Link href="/about">{translate(language, "ABOUT / モデル", "ABOUT / MODELS")}</Link>
-          </nav>
-          <LanguageToggle language={language} onChange={setLanguage} />
-        </div>
-      </header>
+      <PhenomenaHeader language={language} onLanguageChange={setLanguage}>
+        <a href="#labs">Labs</a>
+        <Link href="/about">About</Link>
+        <a href="https://shymohn99.github.io/portfolio/">Portfolio <span aria-hidden="true">↗</span></a>
+      </PhenomenaHeader>
 
       <main>
         <section className="home-hero" aria-labelledby="home-title">
           <div className="home-hero__copy">
-            <p className="eyebrow">NUCLEAR COLLECTION / 01—04</p>
-            <h1 id="home-title">
-              <span>{translate(language, "核の世界を、", "See the nuclear world.")}</span>
-              <span>{translate(language, "動かして見る。", "Move it. Measure it.")}</span>
-            </h1>
-            <p>{translate(language, "地図、壊変、検出、パルス。四つの装置から観察を始めます。", "Map, decay, detection, and pulses—start with any of four instruments.")}</p>
+            <p className="collection-label">Nuclear Collection</p>
+            <h1 id="home-title">Phenomena<span>.</span></h1>
+            <p className="intro-text">
+              {translate(language, "原子核の壊変から、放射線の検出まで。", "From nuclear decay to radiation detection.")}<br />
+              {translate(language, "4つの実験で、目に見えない現象を観察しよう。", "Explore invisible phenomena in four interactive labs.")}
+            </p>
+            <Link className="first-lab" href="/labs/decay">
+              {translate(language, "壊変を観察する", "Try Decay Lab")}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M4 12h16m-7-7 7 7-7 7" />
+              </svg>
+            </Link>
           </div>
-          <div className="home-hero__status" aria-label={translate(language, "コレクション概要", "Collection status")}>
-            <span>COLLECTION 01</span>
-            <strong>NUCLEAR / ACTIVE</strong>
-            <div><i aria-hidden="true" /> 04 LABS · JA / EN · ON DEVICE</div>
-          </div>
-          <a className="home-hero__index" href="#labs">
-            <span>{translate(language, "装置を選ぶ", "Choose an instrument")}</span>
-            <b aria-hidden="true">↓</b>
+          <a className="labs-scroll" href="#labs">
+            <svg viewBox="0 0 18 27" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+              <path d="M9 1v24m-7-7 7 7 7-7" />
+            </svg>
+            {translate(language, "実験一覧", "Explore labs")}
           </a>
+          <OrbitalGallery language={language} />
         </section>
 
         <section className="home-labs" id="labs" aria-labelledby="labs-title">
           <div className="home-section-heading">
-            <div>
-              <p className="eyebrow">SELECT A LAB</p>
-              <h2 id="labs-title">{translate(language, "何を観察しますか？", "What will you observe?")}</h2>
-            </div>
-            <p>{translate(language, "カードに触れると装置が反応します。", "Hover, focus, or tap to wake an instrument.")}</p>
+            <h2 id="labs-title">Labs<span>.</span></h2>
+            <p>{translate(language, "何を観察しますか？", "What will you observe?")}</p>
           </div>
 
-          <div className="home-lab-grid">
+          <div className="home-lab-grid" role="group" aria-label={translate(language, "実験を選択", "Select a lab")}>
             {LAB_REGISTRY.map((lab) => {
               const copy = labCardCopy[lab.id];
               const isActive = activeLab === lab.id;
@@ -178,6 +168,8 @@ export default function PhenomenaHome() {
                   onPointerEnter={(event) => activateFromPointer(event, lab.id)}
                   onPointerDown={(event) => activateFromPointer(event, lab.id)}
                   onFocusCapture={() => setActiveLab(lab.id)}
+                  onPointerLeave={() => setActiveLab(null)}
+                  onBlur={() => setActiveLab(null)}
                 >
                   <div className="home-lab-card__head">
                     <span>LAB {lab.labNumber}</span>
@@ -201,7 +193,7 @@ export default function PhenomenaHome() {
                     <h3>{localize(language, lab.title)}</h3>
                     <p>{translate(language, copy.purpose.ja, copy.purpose.en)}</p>
                     <div className="home-lab-card__time">
-                      <span>{translate(language, "観察時間", "OBSERVATION")}</span>
+                      <span>{translate(language, "目安", "Duration")}</span>
                       <strong>{copy.time}</strong>
                     </div>
                   </div>
@@ -210,7 +202,7 @@ export default function PhenomenaHome() {
                     href={labPath(lab)}
                     aria-label={`${localize(language, lab.title)} — ${translate(language, "Labを開く", "Open lab")}`}
                   >
-                    <span>{translate(language, "Labを開く", "OPEN LAB")}</span>
+                    <span>{translate(language, "Labを開く", "Open lab")}</span>
                     <b aria-hidden="true">↗</b>
                   </Link>
                 </article>
@@ -221,9 +213,9 @@ export default function PhenomenaHome() {
       </main>
 
       <footer className="phenomena-footer">
-        <div><strong>PHENOMENA</strong><span>FOUNDATION v1 / 2026</span></div>
-        <p>{translate(language, "式、出典、仮定、安全上の境界はAboutに集約しています。", "Equations, sources, assumptions, and safety boundaries live in About.")}</p>
-        <Link href="/about">{translate(language, "モデルを確認", "Inspect the models")} <span aria-hidden="true">→</span></Link>
+        <div><strong>PHENOMENA</strong><span>© 2026 Shymohn</span></div>
+        <p>{translate(language, "目に見えない現象を、自分の手で確かめよう。", "Make the invisible tangible.")}</p>
+        <Link href="/about">{translate(language, "モデル解説", "About the models")} <span aria-hidden="true">→</span></Link>
       </footer>
     </div>
   );

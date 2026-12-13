@@ -21,8 +21,13 @@ test("server-renders the visual-first four-Lab index", async () => {
   assert.match(html, /<html lang="ja">/i);
   assert.match(html, /<title>Phenomena \| Foundation v1<\/title>/i);
   assert.match(html, /PHENOMENA/);
-  assert.match(html, /Make the invisible tangible/i);
-  assert.match(html, /SELECT A LAB/);
+  assert.match(html, /Nuclear Collection/);
+  assert.match(html, /目に見えない現象を/);
+  assert.match(html, /aria-label="実験を選択"/);
+  assert.match(html, /href="\/labs\/decay"/);
+  assert.match(html, /class="orbital"/);
+  assert.match(html, /次の図形/);
+  assert.match(html, /ライトモード/);
   assert.match(html, /何を観察しますか？/);
   assert.match(html, /href="\/about"/);
   for (const slug of ["decay", "atlas", "detector", "pulse"]) {
@@ -52,7 +57,14 @@ test("server-renders every Foundation Lab route and migration route", async () =
     assert.match(html, second, pathname);
     if (title) assert.match(html, title, pathname);
     const labSlug = pathname.match(/^\/labs\/([^/]+)$/)?.[1];
-    if (labSlug) assert.match(html, new RegExp(`href="/about#${labSlug}"`), pathname);
+    if (labSlug) {
+      assert.match(html, new RegExp(`href="/about#${labSlug}"`), pathname);
+      assert.match(html, /aria-current="page"/, pathname);
+      assert.match(html, /aria-label="ライトモード"/, pathname);
+      for (const to of ["decay", "atlas", "detector", "pulse"]) {
+        assert.match(html, new RegExp(`href="/labs/${to}"`), pathname);
+      }
+    }
   }
 });
 
@@ -137,8 +149,8 @@ test("ships a typed registry, common state primitives, and bounded science model
   assert.match(models, /Uniform background is intentional/);
   assert.match(decay, /RELATIVE DETECTOR MODEL/);
   assert.match(decay, /RELATIVE RESPONSE/);
-  assert.match(decay, /Lab navigation/);
-  assert.match(decay, /01 \/ Decay/);
+  assert.match(decay, /<PhenomenaHeader [^>]*currentLab=\{decayLab\}/);
+  assert.match(shell, /Lab navigation/);
   assert.match(decay, /skip-link/);
   assert.match(decay, /Known nuclides: NNDC NuDat/);
   assert.match(decay, /Display limit — decay continues/);
@@ -201,13 +213,15 @@ test("ships a typed registry, common state primitives, and bounded science model
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /transition-duration: 0\.01ms !important/);
   assert.match(css, /\.atlas-search-results/);
-  assert.match(css, /\.header-links \{ flex: 1 0 100%; order: 2;/);
+  const design = await readFile(new URL("../app/visual.css", import.meta.url), "utf8");
+  assert.match(design, /\.site-nav\[data-open="true"\]/);
+  assert.match(shell, /aria-controls="navigation"/);
   assert.match(css, /@media \(max-width: 340px\)/);
-  assert.match(css, /\.phenomena-header/);
-  assert.match(css, /--lab-decay-text: #a64221/);
-  assert.match(css, /--lab-detector-text: #536918/);
-  assert.match(css, /\.home-lab-card__preview-trigger/);
-  assert.match(css, /@media \(min-width: 921px\)/);
+  assert.match(design, /\.phenomena-header/);
+  assert.match(design, /--paper: #050609/);
+  assert.match(design, /:root\[data-theme="light"\]/);
+  assert.match(design, /\.home-lab-card__preview-trigger/);
+  assert.match(design, /@media \(min-width: 921px\)/);
   assert.match(css, /\.chain-stage\.is-display-limit/);
   assert.match(css, /DISPLAY LIMIT/);
   assert.match(css, /\.chain-track:focus-visible/);

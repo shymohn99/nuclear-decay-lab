@@ -55,43 +55,85 @@ export function useReducedMotion(): boolean {
   return reducedMotion;
 }
 
-export function LanguageToggle({ language, onChange }: Readonly<{
-  language: Language;
-  onChange: (next: Language) => void;
-}>) {
+function ThemeButton({ language }: { language: Language }) {
+  const [light, setLight] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLight(document.documentElement.dataset.theme === "light"), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const toggle = () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    setLight(next === "light");
+    try { window.localStorage.setItem("phenomena-theme", next); } catch { /* Optional preference */ }
+  };
   return (
-    <div className="phenomena-language-toggle" role="group" aria-label={translate(language, "表示言語", "Display language")}>
-      <button type="button" aria-pressed={language === "ja"} onClick={() => onChange("ja")}>日本語</button>
-      <button type="button" aria-pressed={language === "en"} onClick={() => onChange("en")}>English</button>
-    </div>
+    <button type="button" className="appearance" onClick={toggle}
+      aria-pressed={light} aria-label={translate(language, "ライトモード", "Light mode")}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <g className="sun">
+          <circle cx="12" cy="12" r="4.5" />
+          <path d="M12 1v2.5M12 20.5V23M1 12h2.5M20.5 12H23M4.2 4.2 6 6M18 18l1.8 1.8M4.2 19.8 6 18M18 6l1.8-1.8" />
+        </g>
+        <path className="moon" d="M20.9 14.1A9.2 9.2 0 0 1 9.9 3.1a9.1 9.1 0 1 0 11 11Z" />
+      </svg>
+    </button>
   );
 }
 
-export function PhenomenaHeader({ language, onLanguageChange, currentLab }: Readonly<{
+export function PhenomenaHeader({ language, onLanguageChange, currentLab, children }: Readonly<{
   language: Language;
   onLanguageChange: (next: Language) => void;
   currentLab?: LabManifest;
+  children?: ReactNode;
 }>) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) nav.current?.querySelector("a")?.focus();
+  }, [open]);
+
   return (
-    <header className="phenomena-header">
-      <Link className="phenomena-wordmark" href="/" aria-label="Phenomena home">
-        <span>PHENOMENA</span>
-        <small>MAKE THE INVISIBLE TANGIBLE</small>
+    <header className="phenomena-header" onKeyDown={event => {
+      if (open && event.key === "Escape") {
+        setOpen(false);
+        menu.current?.focus();
+      }
+    }} onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
+      <Link className="site-brand" href="/" aria-label="Phenomena home">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+          {[0, 60, 120].map(angle => <ellipse key={angle} cx="24" cy="24" rx="22" ry="8.5" transform={`rotate(${angle - 15} 24 24)`} />)}
+          <circle cx="24" cy="24" r="3.4" fill="currentColor" stroke="none" />
+        </svg>
+        Phenomena
       </Link>
-      <div className="phenomena-current-lab" aria-label={translate(language, "現在のLab", "Current lab")}>
-        <span>{currentLab ? `LAB ${currentLab.labNumber}` : "FOUNDATION v1"}</span>
-        <strong>{currentLab ? localize(language, currentLab.title) : "Nuclear Collection"}</strong>
-      </div>
-      <div className="phenomena-header-actions">
-        <nav className="phenomena-nav" aria-label={translate(language, "Labナビゲーション", "Lab navigation")}>
-          {LAB_REGISTRY.map((lab) => (
-            <Link href={labPath(lab)} key={lab.id} className={currentLab?.id === lab.id ? "is-current" : ""} aria-current={currentLab?.id === lab.id ? "page" : undefined}>
-              {lab.labNumber} / {localize(language, lab.title)}
+      <nav className="site-nav" id="navigation" ref={nav} data-open={open}
+        onClick={() => setOpen(false)} aria-label={translate(language, "Labナビゲーション", "Lab navigation")}>
+        {children ?? <>
+          {LAB_REGISTRY.map(lab => (
+            <Link href={labPath(lab)} key={lab.id} aria-current={currentLab?.id === lab.id ? "page" : undefined}>
+              {lab.id === "atlas" ? "Atlas" : lab.title.en.replace(" Lab", "")}
             </Link>
           ))}
-          {currentLab ? <Link href={`/about#${currentLab.id}`}>{translate(language, "モデルを確認", "Inspect model")} <span aria-hidden="true">↗</span></Link> : null}
-        </nav>
-        <LanguageToggle language={language} onChange={onLanguageChange} />
+          <Link href={currentLab ? `/about#${currentLab.id}` : "/about"}>{translate(language, "モデル解説", "Models")}</Link>
+        </>}
+      </nav>
+      <div className="site-tools">
+        <div className="locale" role="group" aria-label={translate(language, "表示言語", "Display language")}>
+          <button type="button" aria-label="日本語" aria-pressed={language === "ja"} onClick={() => onLanguageChange("ja")}>JP</button>
+          <span aria-hidden="true">/</span>
+          <button type="button" aria-label="English" aria-pressed={language === "en"} onClick={() => onLanguageChange("en")}>EN</button>
+        </div>
+        <ThemeButton language={language} />
+        <button type="button" className="nav-toggle" ref={menu} aria-expanded={open} aria-controls="navigation"
+          onClick={() => setOpen(!open)} aria-label={translate(language, "メニュー", "Menu")}>
+          <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d={open ? "M5 5l14 14M5 19 19 5" : "M2 8h20M2 16h20"} />
+          </svg>
+        </button>
       </div>
     </header>
   );

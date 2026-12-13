@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LanguageToggle, usePhenomenaLanguage } from "../components/PhenomenaShell";
+import { PhenomenaHeader, usePhenomenaLanguage } from "../components/PhenomenaShell";
 import { translate } from "../lib/experiment";
 import { LAB_REGISTRY, labPath, localize, type LabId, type Language } from "../lib/labs";
 
@@ -123,31 +123,19 @@ export default function AboutPage() {
   return (
     <div className="phenomena-app about-page">
       <a className="skip-link" href="#about-main">{translate(language, "本文へ移動", "Skip to main content")}</a>
-      <header className="phenomena-header">
-        <Link className="phenomena-wordmark" href="/" aria-label="Phenomena home">
-          <span>PHENOMENA</span>
-          <small>MAKE THE INVISIBLE TANGIBLE</small>
-        </Link>
-        <div className="phenomena-current-lab">
-          <span>REFERENCE / 00</span>
-          <strong>About the models</strong>
-        </div>
-        <div className="phenomena-header-actions">
-          <nav className="phenomena-nav" aria-label={translate(language, "Aboutナビゲーション", "About navigation")}>
-            <Link href="/">{translate(language, "← Lab一覧", "← All labs")}</Link>
-            <a href="#about-index">MODEL INDEX</a>
-          </nav>
-          <LanguageToggle language={language} onChange={setLanguage} />
-        </div>
-      </header>
+      <PhenomenaHeader language={language} onLanguageChange={setLanguage}>
+        <Link href="/#labs">Labs</Link>
+        <a href="#about-index">{translate(language, "モデル一覧", "Model index")}</a>
+        <a href="https://shymohn99.github.io/portfolio/">Portfolio <span aria-hidden="true">↗</span></a>
+      </PhenomenaHeader>
 
       <main className="about-main" id="about-main" tabIndex={-1}>
         <section className="about-hero" aria-labelledby="about-title">
           <div className="about-hero__index"><span>REF</span><strong>00</strong><small>FOUNDATION v1</small></div>
           <div className="about-hero__copy">
             <p className="eyebrow">PRINCIPLES / MODELS / SOURCES</p>
-            <h1 id="about-title">{translate(language, "装置の内側。", "Inside the instruments.")}</h1>
-            <p>{translate(language, "式、仮定、データ、限界を、観察の邪魔をしない一か所に。", "Equations, assumptions, data, and limits—kept in one inspectable place.")}</p>
+            <h1 id="about-title">{translate(language, "実験のしくみ", "Inside the labs.")}</h1>
+            <p>{translate(language, "4つの実験で使う数式とデータ、モデルの仮定と限界をまとめました。", "Equations, assumptions, data, and limits—kept in one inspectable place.")}</p>
           </div>
           <div className="about-summary-grid" aria-label={translate(language, "このページの内容", "Contents of this page")}>
             <div><span>04</span><strong>{translate(language, "モデル", "Models")}</strong></div>
