@@ -427,3 +427,53 @@ scenario("Japanese and English page widths and reduced-motion controls", "/", as
   }
   assert.deepEqual(problems, []);
 }, { reducedMotion: "reduce" });
+
+scenario("Fixed observation times reproduce the same I-131 history after speed changes and rewinds", "/labs/decay/?nuclide=I-131", async (p, el) => {
+  const seek = async (n) => {
+    const at = el(".observe-at [role=group] button", n);
+    await at.click();
+    await p.waitForFunction(index => document.querySelectorAll(".observe-at [role=group] button")[index].getAttribute("aria-pressed") === "true", n);
+  };
+  await enter(el(".reset-seed input"), "2026");
+  await seek(1);
+  const initial = await csv(p);
+  const rows = data => data.split("残存率\r\n").at(-1).trim().split("\r\n").map(row => row.split(","));
+  const atOne = rows(initial);
+  assert.equal(atOne.at(-1)[0], "1");
+  assert.ok(Number(atOne.at(-1)[3]) > 0 && Number(atOne.at(-1)[3]) < 160);
+  for (let i = 1; i < atOne.length - 1; i++) {
+    assert.equal(Number(atOne[i][3]), 160 - i);
+    assert.ok(Number(atOne[i][0]) >= Number(atOne[i-1][0]));
+  }
+  await seek(3);
+  assert.ok(rows(await csv(p)).length >= atOne.length);
+  await seek(0);
+  assert.equal(await el(".visual-status b").textContent(), "160");
+  await el(".speed-control input").press("End");
+  await seek(2);
+  await seek(1);
+  assert.deepEqual(rows(await csv(p)), atOne);
+  await el(".observe-play").click();
+  await p.waitForFunction(() => document.querySelector(".visual-status b").textContent === "0");
+  await el(".observe-play").click();
+  const full = rows(await csv(p));
+  await el(".chart-window-note").waitFor();
+  assert.equal(full.length, 162);
+  assert.equal(full.at(-1)[3], "0");
+});
+
+scenario("Blocked browser storage reports the failure without breaking the experiment", "/labs/detector/", async (p, el) => {
+  await p.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage disabled", "SecurityError"); } });
+  });
+  await open(p, "/labs/pulse/?source=iodine-131&detector=other&seconds=500");
+  assert.equal(await el(".pulse-range input").inputValue(), "15");
+  assert.equal(await el(".source-options button", 2).getAttribute("aria-pressed"), "true");
+  await el(".locale button", 1).click();
+  await el(".appearance").click();
+  await el(".lab-state-tools button").click();
+  assert.match(await el(".lab-state-tools [role=status]").textContent(), /Storage unavailable/);
+  assert.ok(await el(".lab-state-tools button", 1).isDisabled());
+  await el(".pulse-actions button", 1).click();
+  assert.equal(await el("progress").evaluate(node => node.value), 1);
+});

@@ -739,3 +739,22 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .lab-shell .nuclide-catalog { padding-inline: 10px; }
   .nuclide-table :is(.nuclide-select, .daughter-cell) { flex-wrap: wrap; padding-block: 4px; }
 }
+
+.observe-at {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding-block: 0 18px; font-size: 14px;
+}
+.observe-at > div:first-child { margin-right: auto; }
+.observe-at p { font-size: 12px; margin: 4px 0 0; line-height: 1.65; color: var(--muted); }
+.observe-at [role="group"] { display: flex; min-width: 0; gap: 4px; }
+.observe-at button {
+  font: 600 13px var(--sans); font-variant-numeric: tabular-nums; color: var(--body);
+  padding: 8px 14px; min-height: 42px; border-radius: 5px; border: 1px solid var(--line-strong);
+}
+.observe-at button:is([aria-pressed="true"],:hover) { background: var(--hover); color: var(--signal); border-color: var(--signal); }
+.observe-at .observe-play { color: var(--signal); min-width: 104px; }
+@media (max-width: 680px) {
+  .observe-at { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .observe-at button { flex: 1; padding-inline: 4px; }
+}
+.chart-window-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }

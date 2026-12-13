@@ -66,6 +66,22 @@ export const SHIELD_MODELS: Record<ShieldKey, Readonly<{
   lead: { symbol: "Pb", name: { ja: "鉛", en: "Lead" }, coefficient: { alpha: 0.25, beta: 0.08, gamma: 0.16 } },
 };
 
+export type DecayEvent = Readonly<{ t: number; id: number; stage: number; angle: number }>;
+
+// Time is measured in half-lives of the original parent. Sample independent
+// exponential waits once so frame cadence and playback speed cannot change a run.
+export function planDecayEvents(count: number, halfLives: readonly number[], random: () => number) {
+  const events: DecayEvent[] = [];
+  const elapsed = new Float64Array(count);
+  for (const [stage, halfLife] of halfLives.entries()) {
+    for (let id = 0; id < count; id++) {
+      elapsed[id] += -Math.log1p(-random()) * halfLife / Math.LN2;
+      events.push({ t: elapsed[id], id, stage, angle: random() * Math.PI * 2 });
+    }
+  }
+  return events.sort((a, b) => a.t - b.t || a.stage - b.stage || a.id - b.id);
+}
+
 export function theoreticalPopulation(initial: number, halfLives: number): number {
   return initial * 2 ** -Math.max(0, halfLives);
 }

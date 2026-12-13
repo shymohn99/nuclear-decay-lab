@@ -4,6 +4,7 @@ import {
   DETECTOR_MODELS,
   PULSE_SOURCES,
   readSharedSettings,
+  planDecayEvents,
   binPulseEvents,
   computeDetectorResponse,
   decayProbability,
@@ -163,4 +164,22 @@ test("shared settings accept only real detectors and whole durations in range", 
 
 test("CSV protects textual cells and keeps negative measurements numeric", () => {
   assert.equal(toCsv([[" =42", "\t@test", "-text", -3.25]]), "\ufeff' =42,'\t@test,'-text,-3.25\r\n");
+});
+
+test("scheduled decay is independent of playback cadence and preserves chain ordering", () => {
+  const random = createSeededRandom(131);
+  const events = planDecayEvents(500, [1, .125, 1e-12], random);
+  assert.equal(events.length, 1500);
+  const single = planDecayEvents(500, [1], createSeededRandom(131));
+  assert.deepEqual(events.filter(e => e.stage === 0), single);
+  const initial = new Array(500).fill(0);
+  let time = 0;
+  for (const e of events) {
+    assert.equal(e.stage, initial[e.id]++);
+    assert.ok(e.t >= time && Number.isFinite(e.t));
+    time = e.t;
+  }
+  assert.ok(initial.every(n => n === 3));
+  assert.equal(planDecayEvents(1, [1], () => 0.5)[0].t, 1);
+  assert.equal(planDecayEvents(1, [1, 2], () => 0.5)[1].t, 3);
 });

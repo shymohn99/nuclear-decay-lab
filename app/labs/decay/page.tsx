@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { PhenomenaHeader, LabStateTools, ModelDisclosure, SafetyNote, usePhenomenaLanguage, useReducedMotion } from "../../components/PhenomenaShell";
 import { createSeededRandom, downloadCsv, experimentProvenanceRows, readExperimentQuery, replaceExperimentQuery } from "../../lib/experiment";
-import { decayProbability, theoreticalPopulation } from "../../lib/nuclear-models";
+import { planDecayEvents, theoreticalPopulation, type DecayEvent } from "../../lib/nuclear-models";
 import { createParticleField, fieldColor, emissionColors, type Burst, type Particle } from "./particle-field";
 import { getLab, type Language } from "../../lib/labs";
 import {
@@ -1070,12 +1070,8 @@ function formatSimulationRate(
   return `${formatNumber(simulatedYears / 1e8)}億年`;
 }
 
-function appendHistoryPoint(
-  points: HistoryPoint[],
-  point: HistoryPoint,
-): HistoryPoint[] {
-  if (points.at(-1)?.remaining === point.remaining) return points;
-  return [...points, point];
+function formatHalfLives(value: number) {
+  return value > 0 && value < .01 ? value.toExponential(2) : value.toFixed(2);
 }
 
 function NuclideSymbol({
@@ -1910,6 +1906,8 @@ export default function Home() {
   const burstsRef = useRef<Burst[]>([]);
   const elapsedRef = useRef(0);
   const historyRef = useRef<HistoryPoint[]>([{ t: 0, remaining: 160 }]);
+  const timeline = useRef<{ events: DecayEvent[]; cursor: number } | null>(null);
+  const seekTarget = useRef<number | null>(null);
   const resetSeedRef = useRef(131);
   const decayRandomRef = useRef<() => number>(createSeededRandom(131));
   const interactionRandomRef = useRef<() => number>(createSeededRandom(131 ^ 0x5bd1e995));
@@ -2069,6 +2067,8 @@ export default function Home() {
     fieldClockRef.current = 0;
     const initialHistory = [{ t: 0, remaining: count }];
     particlesRef.current = nextParticles;
+    timeline.current = null;
+    seekTarget.current = null;
     decayRandomRef.current = createSeededRandom(seed);
     interactionRandomRef.current = createSeededRandom(seed ^ 0x5bd1e995);
     burstsRef.current = [];
@@ -2080,6 +2080,13 @@ export default function Home() {
     setRemaining(count);
     setPaused(false);
   }, []);
+
+  const observeAt = (halfLives: number) => {
+    initializeSimulation(atomCount, resetSeed);
+    seekTarget.current = halfLives;
+    setPaused(true);
+    setInView(true);
+  };
 
   const resetSimulation = useCallback(() => {
     const nextSeed = resetSeedRef.current >= MAX_RESET_SEED - 97
@@ -2205,81 +2212,43 @@ export default function Home() {
 
       const dt = Math.max(0, Math.min(frameElapsed / 1000, 0.08));
       lastFrame = timestamp;
-      const deltaHalfLives = paused
-        ? 0
-        : dt * speed * SIMULATED_HALF_LIVES_PER_SECOND;
-      const transitionProbability = decayProbability(deltaHalfLives);
-      const simulatedSeconds =
-        deltaHalfLives *
-        preset.halfLife *
-        (SECONDS_PER_UNIT[preset.unit] ?? 1);
-      if (!paused) {
-        elapsedRef.current += deltaHalfLives;
+      if (!timeline.current) {
+        const parent = chainStages[0]?.halfLifeSeconds ?? 1;
+        const ratios = simulationMode === "single" ? [1] : chainStages.slice(0, -1).map(stage =>
+          chainRateMode === "observation" ? 1 : (stage.halfLifeSeconds ?? parent) / parent,
+        );
+        timeline.current = {
+          cursor: 0,
+          events: planDecayEvents(particlesRef.current.length, ratios, decayRandomRef.current),
+        };
+      }
+      const queue = timeline.current;
+      const seek = seekTarget.current;
+      seekTarget.current = null;
+      if (seek !== null) elapsedRef.current = seek;
+      else if (!paused) {
+        elapsedRef.current += dt * speed * SIMULATED_HALF_LIVES_PER_SECOND;
         if (!reducedMotion) fieldClockRef.current += dt;
       }
-
-      for (const particle of particlesRef.current) {
-        if (simulationMode === "chain") {
-          if (chainRateMode === "observation") {
-            const stage = chainStages[particle.chainStage];
-            if (
-              stage &&
-              particle.chainStage < chainStages.length - 1 &&
-              transitionProbability > 0 &&
-              decayRandomRef.current() < transitionProbability
-            ) {
-              particle.chainStage += 1;
-              particle.phase = "daughter";
-              burstsRef.current.push({
-                source: particle.id,
-                life: 1,
-                angle: decayRandomRef.current() * Math.PI * 2,
-                kind: stage.mode ?? "alpha",
-              });
-            }
-          } else {
-            let availableSeconds = simulatedSeconds;
-            let transitions = 0;
-
-            while (
-              particle.chainStage < chainStages.length - 1 &&
-              availableSeconds > 0 &&
-              transitions < chainStages.length
-            ) {
-              const stage = chainStages[particle.chainStage];
-              if (!stage?.halfLifeSeconds) break;
-
-              const randomValue = Math.max(Number.EPSILON, 1 - decayRandomRef.current());
-              const waitSeconds =
-                (-Math.log(randomValue) * stage.halfLifeSeconds) / Math.LN2;
-              if (waitSeconds > availableSeconds) break;
-
-              availableSeconds -= waitSeconds;
-              particle.chainStage += 1;
-              particle.phase = "daughter";
-              transitions += 1;
-              burstsRef.current.push({
-                source: particle.id,
-                life: 1,
-                angle: decayRandomRef.current() * Math.PI * 2,
-                kind: stage.mode ?? "alpha",
-              });
-            }
-          }
-        } else if (
-          particle.phase === "parent" &&
-          transitionProbability > 0 &&
-          decayRandomRef.current() < transitionProbability
-        ) {
-          particle.phase = "daughter";
+      const changes: HistoryPoint[] = [];
+      let parents = historyRef.current[historyRef.current.length - 1].remaining;
+      while (queue.cursor < queue.events.length && queue.events[queue.cursor].t <= elapsedRef.current) {
+        const { t, stage, id, angle } = queue.events[queue.cursor++];
+        const particle = particlesRef.current[id];
+        particle.chainStage = stage + 1;
+        particle.phase = "daughter";
+        if (stage === 0) {
+          parents -= 1;
+          changes.push({ t, remaining: parents });
+        }
+        if (seek === null && !reducedMotion) {
           burstsRef.current.push({
-            source: particle.id,
-            life: 1,
-            angle: decayRandomRef.current() * Math.PI * 2,
-            kind: preset.mode,
+            source: id, life: 1, angle,
+            kind: simulationMode === "chain" ? chainStages[stage].mode ?? "alpha" : preset.mode,
           });
         }
       }
+      if (changes.length) historyRef.current = [...historyRef.current, ...changes];
 
       for (const burst of burstsRef.current) {
         if (!paused || !("source" in burst)) burst.life -= dt * 1.25;
@@ -2287,38 +2256,15 @@ export default function Home() {
       burstsRef.current = burstsRef.current.filter((burst) => burst.life > 0).slice(-20);
       field?.draw(
         particlesRef.current, burstsRef.current, resetSeedRef.current,
-        fieldClockRef.current, reducedMotion, paused,
+        fieldClockRef.current, reducedMotion, paused && seek === null,
       );
 
-      if (!lastSnapshot || (!paused && timestamp - lastSnapshot >= VISUAL_UPDATE_INTERVAL_MS)) {
-        const currentRemaining = particlesRef.current.reduce(
-          (total, particle) =>
-            total +
-            (simulationMode === "chain"
-              ? particle.chainStage === 0
-                ? 1
-                : 0
-              : particle.phase === "parent"
-                ? 1
-                : 0),
-          0,
-        );
-        const shouldRecordHistory =
-          !paused &&
-          currentRemaining !== historyRef.current.at(-1)?.remaining;
-
-        if (shouldRecordHistory) {
-          const nextHistory = appendHistoryPoint(historyRef.current, {
-            t: elapsedRef.current,
-            remaining: currentRemaining,
-          });
-          historyRef.current = nextHistory;
-          setHistory(nextHistory);
-        }
+      if (seek !== null || !lastSnapshot || (!paused && timestamp - lastSnapshot >= VISUAL_UPDATE_INTERVAL_MS)) {
+        setHistory(historyRef.current);
         if (simulationMode === "chain") {
           setParticles(particlesRef.current.map((particle) => ({ ...particle })));
         }
-        setRemaining(currentRemaining);
+        setRemaining(parents);
         setElapsed(elapsedRef.current);
         lastSnapshot = timestamp;
       }
@@ -2335,9 +2281,7 @@ export default function Home() {
     chainStages,
     fieldPalette,
     paused,
-    preset.halfLife,
     preset.mode,
-    preset.unit,
     reducedMotion,
     simulationMode,
     speed,
@@ -2424,7 +2368,11 @@ export default function Home() {
     const right = 24;
     const top = 20;
     const bottom = 44;
-    const maxT = Math.max(1, Math.ceil(elapsed * 2) / 2);
+    // A fast simulation can run millions of half-lives past the last parent.
+    // Keep its observed decline legible while the clock and CSV still cover the full run.
+    const last = history.at(-1);
+    const windowEnd = last?.remaining === 0 ? Math.min(elapsed, last.t + 1) : elapsed;
+    const maxT = Math.max(1, Math.ceil(windowEnd * 2) / 2);
     const plotWidth = width - left - right;
     const plotHeight = height - top - bottom;
     const logMinimum = 0.001;
@@ -2468,9 +2416,9 @@ export default function Home() {
         ? theoretical.filter((point) => point.value / atomCount >= logMinimum)
         : theoretical;
     const completeHistory =
-      history.at(-1)?.t === elapsed
+      last?.t === windowEnd
         ? history
-        : [...history, { t: elapsed, remaining }];
+        : [...history, { t: windowEnd, remaining }];
     const observed = completeHistory
       .filter(
         (point) =>
@@ -2940,7 +2888,7 @@ export default function Home() {
               </div>
               <div className="field-caption">
                 <span>
-                  {t("経過", "Elapsed")} <b>{elapsed.toFixed(2)} × T½</b>
+                  {t("経過", "Elapsed")} <b>{formatHalfLives(elapsed)} × T½</b>
                 </span>
                 <span>
                   <svg width="21" height="16" viewBox="0 0 21 16" fill="none" aria-hidden="true">
@@ -3149,8 +3097,8 @@ export default function Home() {
               />
               <small id="reset-seed-help">
                 {t(
-                  "数値を変えてEnterまたはフォーカスを外すと、そのseedから再開します。配置と壊変イベント列を初期化します。画面上の時刻は端末ごとに変わります。",
-                  "Change the number and press Enter or leave the field to restart from that seed. It initializes the layout and decay-event stream; on-screen timing varies by browser.",
+                  "シードを入力してEnterで再開します。同じ条件とシードなら、再生速度を変えても同じ時点での結果を再現できます。",
+                  "Enter a seed and press Enter to restart. With the same settings and seed, the results at a given time are independent of playback speed.",
                 )}
               </small>
             </label>
@@ -3254,6 +3202,21 @@ export default function Home() {
           </p>
         </div>
 
+        <div className="observe-at">
+          <div>
+            <strong>{t("半減期ごとに見る", "Inspect by half-life")}</strong>
+            <p>{t("時点を選ぶと同じ試行をそこで一時停止します。", "Choose a time to pause the same run at that point.")}</p>
+          </div>
+          <div role="group" aria-label={t("観測時点", "Observation time")}>
+            {[0, 1, 2, 3].map(n => <button type="button" key={n}
+              aria-pressed={paused && elapsed === n} onClick={() => observeAt(n)}>
+              {n === 0 ? t("開始時", "Start") : n + " T½"}
+            </button>)}
+          </div>
+          <button type="button" className="observe-play" onClick={() => { setInView(true); setPaused(!paused); }}>
+            {paused ? t("▶ 再開", "▶ Resume") : t("Ⅱ 一時停止", "Ⅱ Pause")}
+          </button>
+        </div>
         <div className="stats-grid">
           <article>
             <span>{t("経過時間", "Elapsed time")}</span>
@@ -3261,10 +3224,10 @@ export default function Home() {
             <small>
               {simulationMode === "chain"
                 ? t(
-                    `${elapsed.toFixed(2)} × ${preset.parent}のT½`,
-                    `${elapsed.toFixed(2)} × ${presetParentName} T½`,
+                    `${formatHalfLives(elapsed)} × ${preset.parent}のT½`,
+                    `${formatHalfLives(elapsed)} × ${presetParentName} T½`,
                   )
-                : `${elapsed.toFixed(2)} × T½`}
+                : `${formatHalfLives(elapsed)} × T½`}
             </small>
           </article>
           <article>
@@ -3312,6 +3275,10 @@ export default function Home() {
               {t("CSVで保存", "Save CSV")}
             </button>
           </div>
+          {elapsed > chart.maxT && <p className="chart-window-note">
+            {t("初期核種がすべて壊変したため、グラフは壊変が起きた時間帯を拡大表示しています。",
+              "All initial nuclei have decayed. The graph focuses on the interval in which they decayed.")}
+          </p>}
           <svg
             className="decay-chart"
             viewBox={`0 0 ${chart.width} ${chart.height}`}
