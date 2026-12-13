@@ -200,7 +200,11 @@ export default function OrbitalGallery({ language }: { language: Language }) {
           <circle r="15" />
         </svg>
       </div>
-      <div className="art-controls" role="group" aria-label={translate(language, "粒子アニメーション", "Particle animation")}>
+      <div className="art-controls" onKeyDown={event => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      }} role="group" aria-label={translate(language, "粒子アニメーション", "Particle animation")}>
         <output aria-live="polite">0{figure + 1} <span>/</span> {figures[figure]}</output>
         {[-1, 1].map(step => (
           <button type="button" key={step} className="art-step" onClick={() => move(step)}

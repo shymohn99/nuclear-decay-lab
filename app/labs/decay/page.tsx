@@ -7,6 +7,7 @@ import { decayProbability, theoreticalPopulation } from "../../lib/nuclear-model
 import { createParticleField, fieldColor, emissionColors, type Burst, type Particle } from "./particle-field";
 import { getLab, type Language } from "../../lib/labs";
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -878,7 +879,7 @@ const PRESETS: IsotopePreset[] = [
 ];
 
 function nuclideIdentity(nuclide: Nuclide) {
-  return `${nuclide.element.replace("ᵐ", "")}-${nuclide.massNumber}-${nuclide.protonNumber}`;
+  return `${nuclide.element}-${nuclide.massNumber}-${nuclide.protonNumber}`;
 }
 
 const PRESET_BY_PARENT = new Map(
@@ -980,13 +981,14 @@ const DEFAULT_DECAY_STATE: DecaySavedState = {
   measurementSeconds: 10,
   resetSeed: 131,
 };
-const ATOM_COUNT_STEP = 10;
+const ATOM_COUNT_STEP = 1;
 
 function makeParticles(count: number): Particle[] {
   return Array.from({ length: count }, (_, id) => ({ id, phase: "parent", chainStage: 0 }));
 }
 
 function formatNumber(value: number, language: Language = "ja") {
+  if (value > 0 && value < .01) return value.toExponential(2);
   return new Intl.NumberFormat(language === "ja" ? "ja-JP" : "en-US", {
     maximumFractionDigits: value < 10 ? 2 : 1,
   }).format(value);
@@ -1103,7 +1105,7 @@ function NuclideSymbol({
   );
 }
 
-function NuclideMapExplorer({
+const NuclideMapExplorer = memo(function NuclideMapExplorer({
   preset,
   presetKey,
   onSelectPreset,
@@ -1155,7 +1157,7 @@ function NuclideMapExplorer({
   const zoomMap = useCallback(
     (factor: number, focusX = 0.5, focusY = 0.5) => {
       const viewport = viewportRef.current;
-      const nextWidth = viewport.width * factor;
+    const nextWidth = Math.max(260, Math.min(NUCLIDE_MAP_WORLD.width, viewport.width * factor));
       const nextHeight =
         nextWidth * (NUCLIDE_MAP_WORLD.height / NUCLIDE_MAP_WORLD.width);
       const worldFocusX = viewport.x + viewport.width * focusX;
@@ -1179,14 +1181,14 @@ function NuclideMapExplorer({
     if (!map) return;
 
     const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
-      const rect = map.getBoundingClientRect();
-      zoomMap(
-        event.deltaY > 0 ? 1.16 : 1 / 1.16,
-        (event.clientX - rect.left) / rect.width,
-        (event.clientY - rect.top) / rect.height,
-      );
+      const matrix = map.getScreenCTM();
+      if (!matrix) return;
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      const view = viewportRef.current;
+      zoomMap(event.deltaY > 0 ? 1.16 : 1 / 1.16, (point.x - view.x) / view.width, (point.y - view.y) / view.height);
     };
 
     map.addEventListener("wheel", handleWheel, { passive: false });
@@ -1270,6 +1272,28 @@ function NuclideMapExplorer({
     applyViewport(next);
   };
 
+  const moveSelection = (event: ReactKeyboardEvent<SVGGElement>, item: IsotopePreset) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelectPreset(item);
+      return;
+    }
+    const sign = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1
+      : event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : 0;
+    if (!sign) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = PRESETS[PRESETS.indexOf(item) + sign];
+    if (!next) return;
+    onSelectPreset(next);
+    const view = viewportRef.current;
+    const { massNumber, protonNumber } = next.parentNuclide;
+    const { x, y } = getNuclideMapPosition(massNumber - protonNumber, protonNumber);
+    applyViewport({ ...view, x: x - view.width / 2, y: y - view.height / 2 });
+    const sibling = sign > 0 ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+    if (sibling instanceof SVGGElement) sibling.focus({ preventScroll: true });
+  };
+
   return (
     <div className="nuclide-map-wrap">
       <div className="nuclide-map-stage">
@@ -1293,7 +1317,7 @@ function NuclideMapExplorer({
           className="nuclide-map"
           viewBox={`0 0 ${NUCLIDE_MAP_WORLD.width} ${NUCLIDE_MAP_WORLD.height}`}
           tabIndex={0}
-          role="img"
+            role="group"
           aria-labelledby="nuclide-map-title nuclide-map-description"
           onPointerDown={handleMapPointerDown}
           onPointerMove={handleMapPointerMove}
@@ -1306,8 +1330,8 @@ function NuclideMapExplorer({
           </title>
           <desc id="nuclide-map-description">
             {t(
-              "横軸が中性子数、縦軸が陽子数です。ドラッグで移動、ホイールで拡大縮小できます。色付きの核種はシミュレーター実装済みです。",
-              "Neutron number is on the horizontal axis and proton number on the vertical axis. Drag to pan and use the wheel to zoom. Colored nuclides are available in the simulator.",
+              "横軸が中性子数、縦軸が陽子数です。ドラッグで移動、Ctrl＋ホイールで拡大縮小できます。色付きの核種はシミュレーター実装済みです。",
+              "Neutron number is on the horizontal axis and proton number on the vertical axis. Drag to pan and use Ctrl + wheel to zoom. Colored nuclides are available in the simulator.",
             )}
           </desc>
           <rect
@@ -1366,12 +1390,8 @@ function NuclideMapExplorer({
                   `${localizeNuclideName(item.parent, item.parentNuclide, language)}, neutron number ${neutronNumber}, ${localizeModeLabel(item.modeLabel, language)}, half-life ${item.halfLife} ${localizeUnit(item.unit, language)}`,
                 )}
                 onClick={() => onSelectPreset(item)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSelectPreset(item);
-                  }
-                }}
+                aria-pressed={presetKey === item.key}
+                onKeyDown={event => moveSelection(event, item)}
                 key={item.key}
               >
                 <rect
@@ -1403,8 +1423,8 @@ function NuclideMapExplorer({
         </span>
         <p className="nuclide-map-help">
           {t(
-            "ドラッグで移動 ・ ホイールで拡大縮小 ・ 矢印キーでも移動",
-            "Drag to pan · Wheel to zoom · Arrow keys to pan",
+            "ドラッグで移動 ・ Ctrl＋ホイールで拡大縮小",
+            "Drag to pan · Ctrl + wheel to zoom",
           )}
         </p>
       </div>
@@ -1441,9 +1461,9 @@ function NuclideMapExplorer({
       </div>
     </div>
   );
-}
+});
 
-function NuclideGenealogy({
+const NuclideGenealogy = memo(function NuclideGenealogy({
   preset,
   onSelectPreset,
   language,
@@ -1498,7 +1518,7 @@ function NuclideGenealogy({
   );
 
   return (
-    <section className="genealogy-panel" aria-labelledby="genealogy-title">
+    <section id="genealogy" className="genealogy-panel" aria-labelledby="genealogy-title">
       <div className="genealogy-heading">
         <div>
           <span>03 / NUCLIDE GENEALOGY</span>
@@ -1576,14 +1596,14 @@ function NuclideGenealogy({
                 language={language}
               />
               <strong>{localizeNuclideName(finalStep.daughter, finalStep.daughterNuclide, language)}</strong>
-              <small>{t("この先の壊変データなし", "No further decay data")}</small>
+              <small>{t("この表の収録範囲はここまで", "End of catalogue coverage")}</small>
             </article>
           )}
         </div>
       </div>
     </section>
   );
-}
+});
 
 function DetectorLab({
   preset,
@@ -1648,7 +1668,9 @@ function DetectorLab({
     relativeEvents > 0 ? Math.min(100, 100 / Math.sqrt(relativeEvents)) : 100;
   const signalToNoise = relativeSignal / detector.background;
   const response =
-    transmission < 0.02
+    !remaining
+      ? t("背景のみ", "Background only")
+      : transmission < 0.02
       ? t("ほぼ遮蔽", "Almost blocked")
       : transmission < 0.25
         ? t("大きく減衰", "Strongly attenuated")
@@ -1670,7 +1692,8 @@ function DetectorLab({
       height: hit ? 22 + ((seed * 17) % 72) : 5 + (seed % 9),
     };
   });
-
+  const sourceCode = `${preset.parentNuclide.element}-${preset.parentNuclide.massNumber}`;
+  const nextSource = sourceCode === "Co-60" ? "cobalt-60" : sourceCode === "I-131" ? "iodine-131" : sourceCode === "Cs-137" ? "cesium-137" : null;
   return (
     <section className="detector-section" id="detector-lab" aria-labelledby="detector-title">
       <div className="section-heading detector-section-heading">
@@ -1690,11 +1713,12 @@ function DetectorLab({
         <div className="detector-controls">
           <p className="detector-model-note">
             {t(
-              "この比較は教育用の相対モデルです。独立した実験画面は Detector Lab で開けます。",
-              "This comparison is a relative teaching model. Open Detector Lab for the independent experiment.",
-            )}{" "}
-            <Link href={`/labs/detector?source=${preset.parentNuclide.element === "Co" && preset.parentNuclide.massNumber === 60 ? "cobalt-60" : preset.parentNuclide.element === "I" && preset.parentNuclide.massNumber === 131 ? "iodine-131" : "cesium-137"}`}>
-              {t("Detector Labへ", "Open Detector Lab")}
+                "ここでは親核種の残数に応じた相対応答を表示します。Detector Labでは代表線源の固定条件で比較できます。",
+                "This response follows the remaining parent population. Detector Lab compares fixed representative sources.",
+              )}{" "}
+              <Link href={nextSource ? `/labs/detector?source=${nextSource}&detector=${detectorKey}&seconds=${measurementSeconds}` : "/labs/detector"}>
+                {nextSource ? t(`${sourceCode}をDetector Labで開く`, `Open ${sourceCode} in Detector Lab`)
+                  : t("Detector Labで代表核種を選ぶ", "Choose a representative source in Detector Lab")}
             </Link>
           </p>
           <fieldset>
@@ -1723,6 +1747,7 @@ function DetectorLab({
               <output>{distance} cm</output>
             </span>
             <input
+              aria-label={t("線源からの距離", "Distance from source")}
               type="range"
               min="5"
               max="100"
@@ -1757,6 +1782,7 @@ function DetectorLab({
               <output>{shieldKey === "none" ? "—" : `${thickness} mm`}</output>
             </span>
             <input
+              aria-label={t("遮蔽厚", "Shield thickness")}
               type="range"
               min="0"
               max="20"
@@ -1773,6 +1799,7 @@ function DetectorLab({
               <output>{measurementSeconds} {t("秒", "s")}</output>
             </span>
             <input
+              aria-label={t("測定時間", "Measurement time")}
               type="range"
               min="1"
               max="60"
@@ -1800,7 +1827,7 @@ function DetectorLab({
               <strong>{presetName}</strong>
             </div>
             <div className="detector-flight">
-              <span style={{ width: `${Math.max(8, transmission * 100)}%` }} />
+              <span style={{ width: `${transmission * 100}%` }} />
               <small>{distance} cm</small>
             </div>
             <div
@@ -1836,18 +1863,18 @@ function DetectorLab({
           <div className="detector-readouts">
             <article>
               <span>{t("相対信号 / 秒", "Relative signal / s")}</span>
-              <strong>{formatNumber(relativeRate, language)} <small>r.u.</small></strong>
-              <small>{t("教育用モデル単位", "teaching model units")}</small>
+                <strong>{formatNumber(relativeSignal, language)} <small>r.u.</small></strong>
+                <small>{t("背景を除く", "Excludes background")}</small>
             </article>
             <article>
-              <span>{t(`${measurementSeconds}秒の相対イベント`, `Relative events in ${measurementSeconds} s`)}</span>
+                <span>{t(`${measurementSeconds}秒の相対イベント（背景含む）`, `Relative events in ${measurementSeconds} s incl. background`)}</span>
               <strong>{relativeEvents.toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</strong>
               <small>{t("モデル上のばらつき", "model variation")} ±{uncertainty.toFixed(1)}%</small>
             </article>
             <article>
               <span>{t("透過率", "Transmission")}</span>
-              <strong>{(transmission * 100).toFixed(1)}<small>%</small></strong>
-              <small>{shieldName} / {thickness} mm</small>
+                <strong>{formatNumber(transmission * 100, language)}<small>%</small></strong>
+                <small>{shieldName} / {shieldKey === "none" ? "—" : `${thickness} mm`}</small>
             </article>
             <article>
               <span>{t("信号 / 背景", "Signal / background")}</span>
@@ -1868,7 +1895,7 @@ function DetectorLab({
 export default function Home() {
   const [language, setLanguage] = usePhenomenaLanguage();
   const reducedMotion = useReducedMotion();
-  const routeNuclide = typeof window === "undefined" ? null : readExperimentQuery(window.location.search, "nuclide")?.trim().toLowerCase() ?? null;
+  const [routeNuclide] = useState(() => typeof window === "undefined" ? null : readExperimentQuery(window.location.search, "nuclide")?.trim().toLowerCase() ?? null);
   const requestedRoutePreset = routeNuclide
     ? PRESETS.find(
         (item) =>
@@ -1908,7 +1935,20 @@ export default function Home() {
   const [history, setHistory] = useState<HistoryPoint[]>([
     { t: 0, remaining: 160 },
   ]);
-  const [equationCopied, setEquationCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const canvas = fieldCanvasRef.current;
+    if (!canvas) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting || entry.boundingClientRect.bottom < 0) {
+        setInView(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "0px 0px 45px" });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
   const [chartScale, setChartScale] = useState<ChartScale>("linear");
   const [detectorKey, setDetectorKey] =
     useState<DetectorKey>("scintillator");
@@ -1937,16 +1977,12 @@ export default function Home() {
     () => PRESETS.find((item) => item.key === presetKey) ?? PRESETS[0],
     [presetKey],
   );
-  const seriesPresets = useMemo(
-    () =>
-      CORE_PRESETS.filter(
-        (item) =>
-          item.series === seriesKey &&
-          (seriesKey !== "independent" ||
-            FEATURED_INDEPENDENT_KEYS.has(item.key)),
-      ),
-    [seriesKey],
-  );
+  const seriesPresets = useMemo(() => {
+    const list = CORE_PRESETS.filter(item => item.series === seriesKey &&
+      (seriesKey !== "independent" || FEATURED_INDEPENDENT_KEYS.has(item.key)));
+    if (preset.series === seriesKey && !list.includes(preset)) return [preset, ...list];
+    return list;
+  }, [preset, seriesKey]);
   const chainStages = useMemo(
     () => getChainStages(seriesKey, language),
     [language, seriesKey],
@@ -1988,7 +2024,7 @@ export default function Home() {
   const simulationRate = formatSimulationRate(preset, speed, language);
 
   const commitAtomCount = useCallback(() => {
-    const parsed = Number(atomCountInput);
+    const parsed = atomCountInput.trim() ? Number(atomCountInput) : atomCount;
     const nextCount = Number.isFinite(parsed)
       ? Math.max(MIN_ATOM_COUNT, Math.min(MAX_ATOM_COUNT, Math.round(parsed)))
       : atomCount;
@@ -2021,7 +2057,10 @@ export default function Home() {
   const startChainMode = useCallback(() => {
     if (seriesKey === "independent") return;
     const firstPreset = PRESETS.find((item) => item.series === seriesKey);
-    if (firstPreset) setPresetKey(firstPreset.key);
+    if (firstPreset) {
+      setPresetKey(firstPreset.key);
+      replaceExperimentQuery("nuclide", `${firstPreset.parentNuclide.element}-${firstPreset.parentNuclide.massNumber}`);
+    }
     setSimulationMode("chain");
   }, [seriesKey]);
 
@@ -2053,10 +2092,11 @@ export default function Home() {
   }, [atomCount, initializeSimulation]);
 
   const commitResetSeed = useCallback(() => {
-    const parsed = Number(seedInput);
+    const parsed = seedInput.trim() ? Number(seedInput) : resetSeed;
     const nextSeed = Number.isFinite(parsed)
       ? Math.max(1, Math.min(MAX_RESET_SEED, Math.floor(parsed)))
       : resetSeed;
+    if (nextSeed === resetSeed) { setSeedInput(String(resetSeed)); return; }
     resetSeedRef.current = nextSeed;
     setResetSeed(nextSeed);
     setSeedInput(String(nextSeed));
@@ -2093,10 +2133,11 @@ export default function Home() {
     resetSeed,
   ]);
 
-  const restoreDecayState = useCallback((next: DecaySavedState) => {
+  const restoreDecayState = useCallback((next: DecaySavedState, automatic = false) => {
     if (!next || typeof next !== "object") return;
     const restoredPreset = PRESETS.find((item) => item.key === next.presetKey);
     if (!restoredPreset) return;
+    if (!automatic) replaceExperimentQuery("nuclide", `${restoredPreset.parentNuclide.element}-${restoredPreset.parentNuclide.massNumber}`);
     const clamp = (value: number, min: number, max: number, fallback: number) =>
       Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
     const nextAtomCount = Math.round(clamp(next.atomCount, MIN_ATOM_COUNT, MAX_ATOM_COUNT, DEFAULT_DECAY_STATE.atomCount));
@@ -2151,6 +2192,7 @@ export default function Home() {
   }, [atomCount, chainRateMode, initializeSimulation, presetKey, resetSimulation, simulationMode]);
 
   useEffect(() => {
+    if (!inView) return;
     const canvas = fieldCanvasRef.current;
     const dial = fieldDialRef.current;
     const field = canvas && dial ? createParticleField(canvas, dial, fieldPalette) : null;
@@ -2289,6 +2331,7 @@ export default function Home() {
     };
   }, [
     chainRateMode,
+    inView,
     chainStages,
     fieldPalette,
     paused,
@@ -2311,23 +2354,29 @@ export default function Home() {
     });
   };
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCopyState("idle"), 0);
+    return () => window.clearTimeout(timer);
+  }, [preset]);
+
   const copyEquation = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(preset.equation);
-      setEquationCopied(true);
-      window.setTimeout(() => setEquationCopied(false), 1800);
+      setCopyState("copied");
+      window.setTimeout(() => setCopyState("idle"), 1800);
     } catch {
-      setEquationCopied(false);
+      setCopyState("manual");
     }
   }, [preset.equation]);
 
   const exportHistoryCsv = useCallback(() => {
-    const rows = historyRef.current.map((point) => [
-      point.t.toFixed(4),
-      (point.t * preset.halfLife).toFixed(4),
-      localizeUnit(preset.unit, language),
-      point.remaining,
-      atomCount,
+    const last = history.at(-1);
+    const visible = last?.t === elapsed && last.remaining === remaining
+      ? history : [...history, { t: elapsed, remaining }];
+    const rows = visible.map((point) => [
+      Number(point.t.toPrecision(10)),
+      Number((point.t * preset.halfLife).toPrecision(10)),
+      localizeUnit(preset.unit, language), point.remaining, atomCount,
       ((point.remaining / atomCount) * 100).toFixed(2),
     ]);
     downloadCsv(`${preset.key}-decay-observation.csv`, [
@@ -2338,6 +2387,8 @@ export default function Home() {
       ["chain_rate_mode", chainRateMode],
       ["atom_count", atomCount],
       ["reset_seed", resetSeed],
+      ["time_multiplier", speed],
+      ["chart_scale", chartScale],
       [],
       language === "ja"
         ? ["経過半減期", "経過時間", "時間単位", "未壊変数", "初期原子核数", "残存率"]
@@ -2351,7 +2402,7 @@ export default function Home() {
           ],
       ...rows,
     ]);
-  }, [atomCount, chainRateMode, language, preset, resetSeed, simulationMode]);
+  }, [atomCount, chainRateMode, language, preset, resetSeed, simulationMode, history, elapsed, remaining, speed, chartScale]);
 
   const expected = theoreticalPopulation(atomCount, elapsed);
   const decayed = atomCount - remaining;
@@ -2511,7 +2562,13 @@ export default function Home() {
           </dl>
         </aside>
       </section>
-
+      <nav className="decay-index" aria-label={t("実験の各項目", "Experiment sections")}>
+        <a href="#simulator">{t("核種を選ぶ", "Nuclides")}</a>
+        <a href="#particle-view">{t("粒子を観察", "Particles")}</a>
+        <a href="#observation" onClick={() => setInView(true)}>{t("グラフ", "Graph")}</a>
+        <a href="#genealogy">{t("系譜", "Family")}</a>
+        <a href="#detector-lab">{t("検出応答", "Response")}</a>
+      </nav>
       <section
         className="simulator"
         id="simulator"
@@ -2529,6 +2586,7 @@ export default function Home() {
                 "系列を切り替え、表の核種を選ぶと実験条件へ反映されます。",
                 "Choose a series and select a nuclide to load it into the experiment.",
               )}
+            {" "}<Link className="inline-atlas" href={`/labs/atlas?nuclide=${preset.parentNuclide.element}-${preset.parentNuclide.massNumber}`}>{t("全核種を検索 →", "Search catalogue →")}</Link>
             </p>
           </div>
 
@@ -2679,8 +2737,13 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="simulator-grid">
+        <div className="simulator-grid" id="particle-view">
           <div className="visual-panel">
+            <div className="field-mobile-actions">
+              <button type="button" onClick={() => setPaused(!paused)}>{paused ? t("▶ 再開", "▶ Resume") : t("Ⅱ 一時停止", "Ⅱ Pause")}</button>
+              <button type="button" onClick={resetSimulation}>{t("↻ リセット", "↻ Reset")}</button>
+              <a href="#experiment-settings">{t("設定 ↓", "Settings ↓")}</a>
+            </div>
             <div className="visual-toolbar">
               <div className="visual-status">
                 <span>
@@ -2889,7 +2952,7 @@ export default function Home() {
             </div>
           </div>
 
-          <aside className="control-panel" aria-label={t("シミュレーション設定", "Simulation settings")}>
+          <aside className="control-panel" id="experiment-settings" aria-label={t("シミュレーション設定", "Simulation settings")}>
             <div className="control-heading">
               <span>{t("実験条件", "Experiment settings")}</span>
               <strong>
@@ -3064,7 +3127,10 @@ export default function Home() {
               </button>
               <button type="button" onClick={resetSimulation}>↻ {t("リセット", "Reset")}</button>
             </div>
-
+            <div className="field-replay">
+              <button type="button" onClick={() => initializeSimulation(atomCount, resetSeed)}>{t("同じシードで再生", "Replay seed")}</button>
+              <button type="button" disabled={speed === 1} onClick={() => setSpeed(1)}>{t("等速に戻す", "Reset to 1×")}</button>
+            </div>
             <label className="reset-seed">
               <span>RESET SEED</span>
               <input
@@ -3102,7 +3168,7 @@ export default function Home() {
               <code>N(t) = N₀ · 2<sup>−t / T½</sup></code>
               <small>
                 {t(
-                  "時間が半減期 T½ だけ進むごとに、親核種は半分になります。",
+                  "半減期 T½ ごとに、親核種の数は平均で半分になります。",
                   "After each half-life T½, half of the parent nuclei remain on average.",
                 )}
               </small>
@@ -3126,12 +3192,16 @@ export default function Home() {
             <div className="equation-heading-actions">
               <small>{presetModeLabel}</small>
               <button type="button" onClick={copyEquation}>
-                {equationCopied
+                {copyState === "copied"
                   ? t("コピーしました", "Copied")
                   : t("式をコピー", "Copy equation")}
               </button>
             </div>
           </div>
+          {copyState === "manual" && <label className="manual-copy">
+            {t("式を選択してコピーしてください。", "Select and copy the equation.")}
+            <input readOnly value={preset.equation} onFocus={event => event.currentTarget.select()} />
+          </label>}
           <div className="decay-flow">
             <div className="reaction-species reaction-parent">
               <span>{t("親核種", "Parent")}</span>
@@ -3165,7 +3235,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="data-section" aria-labelledby="observation-title">
+      <section id="observation" className="data-section" aria-labelledby="observation-title">
         <div className="section-heading">
           <div>
             <p className="section-number">02 / OBSERVATION</p>
@@ -3174,12 +3244,12 @@ export default function Home() {
           <p>
             {simulationMode === "chain"
               ? t(
-                  "初期核種が系列の次段階へ移った割合を、理論的な指数減衰と比較します。",
-                  "Compare the fraction leaving the initial nuclide for later chain stages with theoretical exponential decay.",
+                  "初期核種の残存率を理論曲線と比較します。各段階の割合は粒子表示のリングで確認できます。",
+                  "Compare the remaining fraction of the initial nuclide with theory. The particle ring shows the share at each stage.",
                 )
               : t(
-                  "赤い点と実線が今回の試行、青い破線が理論値です。リセットするたびに、確率による揺らぎ方が変わります。",
-                  "Points and the solid line show this trial; the dashed line is the theoretical curve. Reset to see a new stochastic fluctuation.",
+                  "点と実線は今回の観測値、破線は理論値です。リセットすると別の試行と比較できます。",
+                  "Points and the solid line show the observed values. The dashed line shows the theoretical curve.",
                 )}
           </p>
         </div>
@@ -3287,8 +3357,8 @@ export default function Home() {
                   />
                   <text className="x-tick-label" x={x} y={chart.height - 18}>
                     {simulationMode === "chain"
-                      ? formatNumber(chart.maxT * ratio * preset.halfLife)
-                      : (chart.maxT * ratio).toFixed(2)}
+                      ? (chart.maxT * ratio * preset.halfLife).toLocaleString(locale, { notation: "compact", maximumSignificantDigits: 3 })
+                      : (chart.maxT * ratio).toLocaleString(locale, { maximumFractionDigits: 2, notation: chart.maxT > 10000 ? "compact" : "standard" })}
                   </text>
                 </g>
               );

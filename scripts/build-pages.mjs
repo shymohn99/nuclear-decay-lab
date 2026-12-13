@@ -74,3 +74,12 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 
 writeFileSync("out/.nojekyll", "");
 verifyPagesOutput();
+
+// Exercise this exact export before handing it to Pages. Local builds need no browser.
+if (process.env.GITHUB_ACTIONS === "true") {
+  const tests = spawnSync(process.execPath, [
+    "--import", "tsx", "--test", "tests/nuclear-models.test.ts", "tests/pages-browser.test.mjs",
+  ], { stdio: "inherit" });
+  if (tests.error) throw tests.error;
+  if (tests.status !== 0) process.exit(tests.status ?? 1);
+}

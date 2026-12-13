@@ -176,10 +176,11 @@ test("ships a typed registry, common state primitives, and bounded science model
   assert.match(legacyDecay, /window\.location\.search/);
   assert.match(legacyDecay, /window\.location\.hash/);
   assert.match(atlas, /normalizeNuclideSearch/);
-  assert.match(atlas, /matchesDecay/);
+  assert.match(atlas, /searchCatalogue/);
   assert.match(atlas, /atlas-nuclide-search/);
   assert.match(atlas, /atlas-search-results" role="group"/);
-  assert.match(atlas, /searchMatches\.slice\(0, 12\)/);
+  assert.match(atlas, /pageCount/);
+  assert.match(atlas, /NuclidePlot/);
   assert.match(atlas, /onKeyDown/);
   assert.doesNotMatch(atlas, /atlas-nuclide-select/);
   for (const lab of [atlas, detector, pulse, decay]) assert.match(lab, /replaceExperimentQuery/);

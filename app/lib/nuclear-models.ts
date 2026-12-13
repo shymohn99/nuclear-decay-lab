@@ -45,6 +45,16 @@ export const DETECTOR_MODELS: Record<DetectorKey, DetectorModel> = {
   },
 };
 
+export function readSharedSettings(search: string) {
+  const params = new URLSearchParams(search);
+  const detector = params.get("detector");
+  const seconds = Number(params.get("seconds"));
+  return {
+    ...(detector && Object.hasOwn(DETECTOR_MODELS, detector) ? { detector: detector as DetectorKey } : {}),
+    ...(Number.isInteger(seconds) && seconds >= 1 && seconds <= 60 ? { measurementSeconds: seconds } : {}),
+  };
+}
+
 export const SHIELD_MODELS: Record<ShieldKey, Readonly<{
   symbol: string;
   name: LocalizedText;

@@ -99,6 +99,7 @@ function LabPreview({ id }: Readonly<{ id: LabId }>) {
 export default function PhenomenaHome() {
   const [language, setLanguage] = usePhenomenaLanguage();
   const [activeLab, setActiveLab] = useState<LabId | null>(null);
+  const [pinnedLab, setPinnedLab] = useState<LabId | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -160,7 +161,7 @@ export default function PhenomenaHome() {
           <div className="home-lab-grid" role="group" aria-label={translate(language, "実験を選択", "Select a lab")}>
             {LAB_REGISTRY.map((lab) => {
               const copy = labCardCopy[lab.id];
-              const isActive = activeLab === lab.id;
+              const isActive = (activeLab ?? pinnedLab) === lab.id;
               return (
                 <article
                   className={`home-lab-card home-lab-card--${lab.id}${isActive ? " is-active" : ""}`}
@@ -186,7 +187,14 @@ export default function PhenomenaHome() {
                       type="button"
                       aria-label={`${localize(language, lab.title)} — ${translate(language, "プレビューを起動", "Wake preview")}`}
                       onFocus={() => setActiveLab(lab.id)}
-                      onClick={() => setActiveLab(lab.id)}
+                      aria-pressed={pinnedLab === lab.id}
+                  onClick={() => {
+                    setActiveLab(null);
+                    setPinnedLab(pinnedLab === lab.id ? null : lab.id);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === "Escape") { setActiveLab(null); setPinnedLab(null); }
+                  }}
                     />
                   </figure>
                   <div className="home-lab-card__body">

@@ -9,6 +9,7 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "build:pages": "node scripts/build-pages.mjs",
+    "test:pages": "node --import tsx --test tests/nuclear-models.test.ts tests/pages-browser.test.mjs",
     "start": "vinext start",
     "test": "npm run build && node --test tests/rendered-html.test.mjs && node --import tsx --test tests/nuclear-models.test.ts",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
@@ -21,6 +22,7 @@
     "react-dom": "19.2.6"
   },
   "devDependencies": {
+    "playwright-core": "1.57.0",
     "@cloudflare/vite-plugin": "1.37.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",

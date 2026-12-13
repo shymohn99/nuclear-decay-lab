@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   DETECTOR_MODELS,
   PULSE_SOURCES,
+  readSharedSettings,
   binPulseEvents,
   computeDetectorResponse,
   decayProbability,
@@ -10,6 +11,7 @@ import {
   theoreticalPopulation,
 } from "../app/lib/nuclear-models.ts";
 import { createSeededRandom, experimentProvenanceRows, readExperimentQuery, toCsv, withExperimentQuery } from "../app/lib/experiment.ts";
+import { normalizeNuclideSearch, searchCatalogue } from "../app/lib/nuclide-search.ts";
 import { getLab } from "../app/lib/labs.ts";
 import { layoutNuclei } from "../app/labs/decay/particle-field.ts";
 import { MAP_RADIONUCLIDES } from "../app/radionuclides.ts";
@@ -134,4 +136,31 @@ test("shareable experiment queries preserve the Pages path and existing conditio
   );
   assert.equal(readExperimentQuery("?seed=137&source=cobalt-60", "source"), "cobalt-60");
   assert.equal(readExperimentQuery("?seed=137", "source"), null);
+});
+
+test("Atlas can find every catalogue record and distinguish element, mass and decay notation", () => {
+  const find = (term: string) => searchCatalogue(MAP_RADIONUCLIDES, normalizeNuclideSearch(term));
+  for (const record of MAP_RADIONUCLIDES) {
+    const [symbol, mass] = record;
+    assert.equal(find(symbol + "-" + mass)[0], record);
+    assert.equal(find(mass + symbol)[0], record);
+  }
+  for (const term of ["ウラン238", "２３８Ｕ", "Uranium-238", "²³⁸U"]) {
+    assert.deepEqual(find(term).map(([s, m]) => s + m), ["U238"]);
+  }
+  assert.deepEqual(find("C"), MAP_RADIONUCLIDES.filter(([symbol]) => symbol === "C"));
+  assert.deepEqual(find("β⁻"), MAP_RADIONUCLIDES.filter(r => r[9] === "beta-minus"));
+  assert.deepEqual(find("ヨウ素１３１"), find("131I"));
+  assert.deepEqual(find("unknown"), []);
+});
+
+test("shared settings accept only real detectors and whole durations in range", () => {
+  assert.deepEqual(readSharedSettings("?detector=gm&seconds=60"), { detector: "gm", measurementSeconds: 60 });
+  for (const invalid of ["", "?detector=constructor&seconds=0", "?detector=other&seconds=61", "?seconds=2.5"]) {
+    assert.deepEqual(readSharedSettings(invalid), {});
+  }
+});
+
+test("CSV protects textual cells and keeps negative measurements numeric", () => {
+  assert.equal(toCsv([[" =42", "\t@test", "-text", -3.25]]), "\ufeff' =42,'\t@test,'-text,-3.25\r\n");
 });

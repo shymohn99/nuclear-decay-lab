@@ -3,6 +3,8 @@ import type { LabManifest, Language } from "./labs";
 const STATE_VERSION = 1;
 const STATE_PREFIX = "phenomena:experiment:";
 
+export const experimentStorageKey = (labKey: string) => STATE_PREFIX + labKey;
+
 export type SavedExperiment<T> = Readonly<{
   version: number;
   savedAt: string;
@@ -23,9 +25,14 @@ export function readExperimentQuery(search: string, key: string): string | null 
   return new URLSearchParams(search).get(key);
 }
 
-export function replaceExperimentQuery(key: string, value: string): void {
+export function replaceExperimentQuery(key: string, value: string, extras: Record<string, string> = {}): void {
   if (typeof window === "undefined") return;
-  window.history.replaceState(null, "", withExperimentQuery(new URL(window.location.href), key, value));
+  const url = new URL(window.location.href);
+  for (const [name, setting] of Object.entries(extras)) url.searchParams.set(name, setting);
+  const next = withExperimentQuery(url, key, value);
+  if (next !== window.location.pathname + window.location.search + window.location.hash) {
+    window.history.replaceState(window.history.state, "", next);
+  }
 }
 
 export function createSeededRandom(seed: number): () => number {
@@ -43,7 +50,7 @@ export function saveExperimentState<T>(labKey: string, state: T): SavedExperimen
     state,
   };
   try {
-    window.localStorage.setItem(`${STATE_PREFIX}${labKey}`, JSON.stringify(envelope));
+    window.localStorage.setItem(experimentStorageKey(labKey), JSON.stringify(envelope));
     return envelope;
   } catch {
     return null;
@@ -52,7 +59,7 @@ export function saveExperimentState<T>(labKey: string, state: T): SavedExperimen
 
 export function loadExperimentState<T>(labKey: string): SavedExperiment<T> | null {
   try {
-    const raw = window.localStorage.getItem(`${STATE_PREFIX}${labKey}`);
+    const raw = window.localStorage.getItem(experimentStorageKey(labKey));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (
@@ -60,7 +67,8 @@ export function loadExperimentState<T>(labKey: string): SavedExperiment<T> | nul
       typeof parsed !== "object" ||
       (parsed as { version?: unknown }).version !== STATE_VERSION ||
       typeof (parsed as { savedAt?: unknown }).savedAt !== "string" ||
-      !("state" in parsed)
+      !Number.isFinite(Date.parse((parsed as { savedAt: string }).savedAt)) ||
+      !("state" in parsed) || !parsed.state || typeof parsed.state !== "object" || Array.isArray(parsed.state)
     ) {
       return null;
     }
@@ -70,11 +78,12 @@ export function loadExperimentState<T>(labKey: string): SavedExperiment<T> | nul
   }
 }
 
-export function clearExperimentState(labKey: string): void {
+export function clearExperimentState(labKey: string): boolean {
   try {
-    window.localStorage.removeItem(`${STATE_PREFIX}${labKey}`);
+    window.localStorage.removeItem(experimentStorageKey(labKey));
+    return true;
   } catch {
-    // Keeping the visible state is preferable to surfacing a storage exception.
+    return false;
   }
 }
 
@@ -99,7 +108,7 @@ export function experimentProvenanceRows(lab: Pick<LabManifest, "id" | "slug" | 
 function csvField(value: CsvCell): string {
   let text = value == null ? "" : String(value);
   // Preserve textual metadata when a spreadsheet would otherwise interpret it as a formula.
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  if (typeof value === "string" && /^[\s\u0000]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -120,5 +129,5 @@ export function downloadCsv(
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(href), 0);
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }

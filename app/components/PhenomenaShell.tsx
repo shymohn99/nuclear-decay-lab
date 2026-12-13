@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { clearExperimentState, loadExperimentState, saveExperimentState, translate } from "../lib/experiment";
+import { clearExperimentState, experimentStorageKey, loadExperimentState, saveExperimentState, translate } from "../lib/experiment";
 import { LAB_REGISTRY, labPath, localize, type LabManifest, type Language } from "../lib/labs";
 
 const LANGUAGE_KEY = "phenomena-language";
@@ -90,6 +90,14 @@ export function PhenomenaHeader({ language, onLanguageChange, currentLab, childr
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.closest("header")?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
   useEffect(() => {
     if (open) nav.current?.querySelector("a")?.focus();
   }, [open]);
@@ -196,54 +204,88 @@ export function LabStateTools<T>({ lab, language, state, onRestore, restoreOnMou
   lab: LabManifest;
   language: Language;
   state: T;
-  onRestore: (next: T) => void;
+  onRestore: (next: T, automatic?: boolean) => void;
   restoreOnMount?: boolean;
 }>) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [stateStatus, setStateStatus] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [stateStatus, setStateStatus] = useState<[string, string] | null>(null);
   const restoreRef = useRef(onRestore);
-  const restoredKeyRef = useRef<string | null>(null);
+  const autoRestore = useRef(restoreOnMount);
+  const t = (ja: string, en: string) => translate(language, ja, en);
+
+  useEffect(() => { restoreRef.current = onRestore; }, [onRestore]);
 
   useEffect(() => {
-    restoreRef.current = onRestore;
-  }, [onRestore]);
-
-  useEffect(() => {
-    if (!restoreOnMount || restoredKeyRef.current === lab.stateKey) return;
-    restoredKeyRef.current = lab.stateKey;
-    let timer: number | undefined;
-    const saved = loadExperimentState<T>(lab.stateKey);
-    if (saved) {
-      timer = window.setTimeout(() => {
-        restoreRef.current(saved.state);
-        setSavedAt(saved.savedAt);
-      }, 0);
-    }
-    return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
+    const timer = window.setTimeout(() => {
+      const saved = loadExperimentState<T>(lab.stateKey);
+      if (!saved) return;
+      setSavedAt(saved.savedAt);
+      if (autoRestore.current) {
+        restoreRef.current(saved.state, true);
+        setStateStatus(["保存した条件を読み込みました", "Loaded saved settings"]);
+      }
+    }, 0);
+    const sync = (event: StorageEvent) => {
+      if (event.key && event.key !== experimentStorageKey(lab.stateKey)) return;
+      const next = loadExperimentState<T>(lab.stateKey);
+      setSavedAt(next?.savedAt ?? null);
+      setStateStatus(null);
+      setConfirmClear(false);
     };
-  }, [lab.stateKey, restoreOnMount]);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", sync);
+    };
+  }, [lab.stateKey]);
+
+  function save() {
+    const saved = saveExperimentState(lab.stateKey, state);
+    if (saved) setSavedAt(saved.savedAt);
+    setConfirmClear(false);
+    setStateStatus(saved ? ["この端末に条件を保存しました", "Settings saved on this device"]
+      : ["保存できませんでした。ブラウザの保存設定をご確認ください。", "Storage unavailable. Check browser settings."]);
+  }
+
+  function restore() {
+    const saved = loadExperimentState<T>(lab.stateKey);
+    setConfirmClear(false);
+    setSavedAt(saved?.savedAt ?? null);
+    if (!saved) {
+      setStateStatus(["保存した条件を読み込めませんでした", "Saved settings unavailable"]);
+      return;
+    }
+    onRestore(saved.state);
+    setStateStatus(["保存した条件を復元しました", "Settings restored"]);
+  }
+
+  function clear() {
+    const cleared = clearExperimentState(lab.stateKey);
+    if (cleared) setSavedAt(null);
+    setConfirmClear(false);
+    setStateStatus(cleared ? ["保存した条件を消去しました", "Saved settings cleared"]
+      : ["消去できませんでした", "Could not clear saved settings"]);
+  }
 
   return (
-    <div className="lab-state-tools" role="group" aria-label={translate(language, "実験状態", "Experiment state")}>
-      <button type="button" onClick={() => {
-        const saved = saveExperimentState(lab.stateKey, state);
-        setSavedAt(saved?.savedAt ?? null);
-        setStateStatus(saved
-          ? translate(language, "状態を保存しました。", "Experiment state saved.")
-          : translate(language, "状態を保存できませんでした。", "Experiment state could not be saved."));
-      }}>
-        {translate(language, "状態を保存", "Save state")}
-      </button>
-      <button type="button" onClick={() => {
-        clearExperimentState(lab.stateKey);
-        setSavedAt(null);
-        setStateStatus(translate(language, "保存状態を消去しました。", "Saved experiment state cleared."));
-      }}>
-        {translate(language, "保存を消去", "Clear saved state")}
-      </button>
-      <p className="visually-hidden" role="status" aria-atomic="true">{stateStatus}</p>
-      {savedAt ? <small>{translate(language, "保存済み", "Saved")} {new Date(savedAt).toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</small> : null}
+    <div className="lab-state-tools" role="group" aria-label={t("実験状態", "Experiment state")}>
+      <button type="button" onClick={save}>{t("条件を保存", "Save settings")}</button>
+      <button type="button" onClick={restore} disabled={!savedAt}>{t("復元", "Restore")}</button>
+      {savedAt && !confirmClear && (
+        <button type="button" onClick={() => setConfirmClear(true)}>{t("保存を消去", "Clear saved")}</button>
+      )}
+      {confirmClear && (
+        <div className="confirm-clear">
+          <span>{t("保存した条件を消去しますか？", "Clear the saved settings?")}</span>
+          <button type="button" onClick={() => setConfirmClear(false)}>{t("キャンセル", "Cancel")}</button>
+          <button type="button" onClick={clear}>{t("消去する", "Confirm clear")}</button>
+        </div>
+      )}
+      <p role="status" aria-atomic="true">
+        {stateStatus ? t(...stateStatus) : savedAt ? t("保存済み", "Saved") : ""}
+        {savedAt && <time dateTime={savedAt}> {new Date(savedAt).toLocaleString(language === "ja" ? "ja-JP" : "en-US")}</time>}
+      </p>
     </div>
   );
 }
@@ -282,7 +324,7 @@ export function LabLayout({ lab, language, onLanguageChange, children }: Readonl
       <footer className="phenomena-footer">
         <div><strong>PHENOMENA</strong><span>FOUNDATION v1 / NUCLEAR COLLECTION</span></div>
         <p>{translate(language, "端末内で動く、小さく検証できる科学の実験器具。", "Small, inspectable scientific instruments that run on your device.")}</p>
-        <Link href="/">{translate(language, "Labカタログへ", "Back to Lab catalogue")} →</Link>
+        <Link href="/#labs">{translate(language, "Labカタログへ", "Back to Lab catalogue")} →</Link>
       </footer>
     </div>
   );

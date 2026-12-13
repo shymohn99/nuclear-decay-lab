@@ -139,7 +139,7 @@ export default function AboutPage() {
           </div>
           <div className="about-summary-grid" aria-label={translate(language, "このページの内容", "Contents of this page")}>
             <div><span>04</span><strong>{translate(language, "モデル", "Models")}</strong></div>
-            <div><span>01</span><strong>{translate(language, "共通境界", "Shared boundary")}</strong></div>
+            <div><span>01</span><strong>{translate(language, "利用上の注意", "Usage notes")}</strong></div>
             <div><span>JA / EN</span><strong>{translate(language, "表示言語", "Languages")}</strong></div>
           </div>
         </section>
@@ -182,7 +182,7 @@ export default function AboutPage() {
       <footer className="phenomena-footer">
         <div><strong>PHENOMENA</strong><span>FOUNDATION v1 / MODEL NOTES</span></div>
         <p>{translate(language, "観察に戻り、条件を変えて確かめてください。", "Return to an instrument, change a condition, and test what you read.")}</p>
-        <Link href="/">{translate(language, "4つのLabへ", "Back to four labs")} <span aria-hidden="true">→</span></Link>
+        <Link href="/#labs">{translate(language, "4つのLabへ", "Back to four labs")} <span aria-hidden="true">→</span></Link>
       </footer>
     </div>
   );

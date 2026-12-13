@@ -533,3 +533,155 @@ a, button { -webkit-tap-highlight-color: transparent; }
   .labs-scroll svg { width: 12px; }
   .intro-text, :lang(en) .intro-text { font-size: 12px; }
 }
+
+/* Lab actions share focus, sizing and status feedback across all four pages. */
+:where(.phenomena-app, .lab-shell) :is(a, button, summary, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+:where(.phenomena-app, .lab-shell) button:disabled { cursor: not-allowed; opacity: .46; }
+:where(.phenomena-app, .lab-shell) input[type="range"] { min-height: 25px; cursor: pointer; }
+:where(.phenomena-app, .lab-shell) input:disabled { cursor: not-allowed; }
+.lab-state-tools { min-width: 0; align-content: start; padding-block: 12px 0; border-top: 1px solid var(--line); }
+.lab-state-tools button { padding-inline: 11px; }
+.lab-state-tools p { flex-basis: 100%; margin: 0; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.lab-state-tools p:empty { display: none; }
+.lab-state-tools time { font-variant-numeric: tabular-nums; }
+.confirm-clear { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.confirm-clear span { flex-basis: 100%; }
+.confirm-clear button:last-child { color: var(--alpha); }
+.set-defaults, .inline-atlas, .family-step, .field-replay button {
+  color: var(--signal); font: 600 12px/1.5 var(--sans); background: transparent;
+  border: 0; text-underline-offset: 4px; text-decoration: underline;
+}
+.set-defaults, .family-step { min-height: 34px; justify-self: start; padding: 0; }
+.lab-handoff a { min-height: 42px; }
+.home-lab-card__preview-trigger[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--signal); }
+.site-nav[data-open="true"] { max-height: 80svh; overflow-y: auto; }
+
+/* Direct access to the field and its controls. */
+.decay-index {
+  width: var(--measure); margin: 0 auto 22px; display: flex;
+  flex-wrap: wrap; gap: 0 clamp(14px, 3vw, 42px);
+}
+.decay-index a {
+  color: var(--body); text-decoration: none; font: 600 13px/1.5 var(--sans);
+  padding-block: 12px; border-bottom: 1px solid var(--line);
+}
+.decay-index a:hover, .decay-index a[href="#particle-view"] { color: var(--signal); border-color: currentColor; }
+.simulator-grid, #experiment-settings, #observation, #genealogy, #detector-lab, #atlas-inspector-title { scroll-margin-top: 14px; }
+.field-mobile-actions { display: none; }
+.field-replay { display: flex; justify-content: space-between; gap: 10px; margin-top: -12px; }
+.field-replay button { min-height: 36px; padding: 0; font-size: 11px; }
+.manual-copy { display: grid; gap: 8px; font-size: 13px; }
+.manual-copy input { min-width: 0; padding: 9px; border: 1px solid var(--line); }
+.nuclide-map-node:focus-visible rect { stroke: #fff; stroke-width: 1.5; }
+.nuclide-map:focus-visible { outline-offset: -2px; }
+
+/* Catalogue and plots */
+.atlas-controls > *, .atlas-map-figure, .atlas-map-figure > * { min-width: 0; }
+.atlas-search-status { min-height: 1.6em; font-size: 11px; }
+.atlas-search-results { overscroll-behavior: contain; }
+.atlas-search-results button { min-height: 42px; }
+.atlas-search-results button:focus-visible { outline-offset: -3px; }
+.atlas-selection, .atlas-pages, .plot-toolbar, .plot-toolbar > div {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.atlas-selection, .atlas-pages, .plot-toolbar { justify-content: space-between; }
+.atlas-selection {
+  min-height: 44px; padding: 9px 10px; color: var(--signal); font-size: 11px;
+  background: var(--hover); border-radius: 4px; text-decoration: none;
+}
+.atlas-selection b { color: var(--ink); font: 600 15px/1.4 var(--mono); }
+.atlas-pages { font: 500 11px/1.5 var(--mono); }
+.atlas-pages button, .plot-toolbar button, .bin-scrubber button {
+  min-width: 38px; min-height: 38px; padding: 6px 10px; background: transparent;
+  color: var(--body); font: 600 13px/1 var(--sans); border-radius: 4px; border: 1px solid var(--line-strong);
+}
+.plot-toolbar { padding: 6px 4px 16px; }
+.plot-toolbar strong { font: 600 24px/1.3 var(--sans); color: var(--ink); }
+.plot-toolbar span { color: var(--muted); font: 500 12px/1.5 var(--mono); }
+.atlas-map-figure { align-self: start; padding: clamp(12px, 2vw, 24px); }
+.atlas-map-figure .atlas-map { min-height: 0; height: auto; aspect-ratio: 760 / 520; cursor: crosshair; touch-action: manipulation; }
+.atlas-map text, .pulse-spectrum text { font-size: 16px; }
+.atlas-map .plot-tag { font-size: 21px; fill: white; font-weight: 650; }
+.atlas-map .atlas-point { opacity: .8; }
+.atlas-map .atlas-point.is-selected { fill: #ffbe71; stroke: #fff; opacity: 1; }
+.plot-guide { stroke: #8dbcf5; stroke-dasharray: 4 5; opacity: .65; }
+.plot-grid { stroke: #23324f; stroke-width: 1; }
+.nuclide-card .family-step { display: block; margin-top: 4px; }
+
+/* Compare the actual model outputs instead of arbitrary heights. */
+.detector-workbench .comparison-scope { display: grid; min-width: 0; gap: 8px; padding: clamp(14px, 2.3vw, 24px); }
+.comparison-scope .scope-heading { flex-wrap: wrap; gap: 6px; }
+.comparison-scope .scope-heading strong, .comparison-scope .scope-heading span { color: #b7caff; }
+.comparison-scope p { margin: 0; font-size: 13px; }
+.comparison-scope small { color: #a9bbd5; font-size: 11px; }
+.comparison-scope button {
+  display: grid; grid-template-columns: 5em 1fr 4.6em; align-items: center; gap: 8px; min-height: 45px;
+  border: 0; border-radius: 4px; background: transparent; padding: 6px 9px; color: #c0cfea;
+  font: 500 12px/1.5 var(--mono); text-align: left;
+}
+.detector-workbench .comparison-scope button:is([aria-pressed="true"], :hover) { background: #15284a; color: #ebf3ff; box-shadow: none; }
+.comparison-scope button span { display: block; background: #20304b; border-radius: 2px; }
+.comparison-scope i { display: block; height: 9px; border-radius: 2px; background: #6087be; transition: width .18s ease; }
+.comparison-scope button[aria-pressed="true"] i { background: linear-gradient(90deg,#4686ff,#89ddfc); }
+.comparison-scope output { text-align: right; font: inherit; }
+.detector-readouts article { min-width: 0; overflow-wrap: anywhere; }
+.detector-workbench .detector-readouts article strong { font-variant-numeric: tabular-nums; }
+.detector-workbench .detector-form, .pulse-form { gap: 16px; }
+.detector-form .source-options button, .pulse-form .source-options button, .pulse-detector-options button { overflow-wrap: anywhere; }
+.seed-input > label { font-size: 12px; font-weight: 600; }
+.pulse-actions button { padding-inline: 12px; }
+.run-summary, .bin-readout, .bin-scrubber { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.run-summary { justify-content: space-between; }
+.run-summary, .run-summary p { color: var(--muted); font-size: 12px; margin: 0; }
+.run-summary b { font-variant-numeric: tabular-nums; color: var(--ink); }
+.pulse-console .pulse-spectrum { padding: clamp(12px, 2vw, 20px); min-width: 0; }
+.pulse-spectrum svg { cursor: crosshair; touch-action: pan-y; }
+.pulse-spectrum .peak-marker text { fill: #ffd692; }
+.bin-readout { color: #b5c5df; line-height: 1.55; font-size: 12px; margin-bottom: 14px; }
+.bin-readout strong { color: #f0f7ff; font: 600 clamp(14px, 1.3vw, 18px)/1.4 var(--mono); }
+.bin-readout b { margin-left: auto; color: #96caff; font-size: 15px; }
+.bin-scrubber { align-items: center; }
+.bin-scrubber input { flex: 1; min-width: 60px; accent-color: #84b4ff; }
+.bin-scrubber button { color: #b6d8ff; border-color: #355480; }
+.pulse-event-stream p { line-height: 1.6; }
+.pulse-console .pulse-event-stream b { font-family: var(--sans); }
+
+@media (max-width: 980px) {
+  .field-mobile-actions { display: flex; gap: 12px; align-items: center; padding: 14px 16px 0; background: #0d1526; }
+  .field-mobile-actions button, .field-mobile-actions a {
+    min-width: 0; min-height: 40px; border-radius: 4px; border: 1px solid #33486a;
+    padding: 9px; font: 600 12px/1.25 var(--sans); color: #c9d9fd; background: transparent;
+  }
+  .field-mobile-actions button:first-child { background: #79aaff; color: #060d1a; border-color: transparent; }
+  .field-mobile-actions a { display: flex; align-items: center; margin-left: auto; border: none; padding: 0; text-decoration: none; }
+  .decay-index { margin-top: 14px; }
+  .seed-input { grid-template-columns: auto minmax(74px, 1fr) auto; }
+}
+@media (max-width: 720px) {
+  .about-main .about-index { display: grid; position: static; grid-template-columns: repeat(2,minmax(0,1fr)); overflow: visible; }
+  .about-index > span { display: none; }
+  .about-main .about-index a { min-width: 0; min-height: 54px; white-space: normal; padding-inline: 8px; gap: 5px; letter-spacing: 0; }
+  .about-index a::after { display: none; }
+  .atlas-map text, .pulse-spectrum text { font-size: 20px; }
+  .atlas-map .plot-tag { font-size: 23px; }
+  .plot-toolbar button { min-width: 42px; min-height: 42px; }
+  .atlas-search input, .seed-input input, .reset-seed input, .number-input input { font-size: 16px; }
+  .seed-input { grid-template-columns: auto minmax(72px,1fr); }
+  .seed-input button { grid-column: 1 / -1; }
+  .field-mobile-actions { gap: 7px; }
+  .field-mobile-actions button, .field-mobile-actions a { font-size: 11px; }
+  .pulse-event-stream { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pulse-event-stream > span, .pulse-event-stream p:last-child:nth-child(2) { grid-column: 1 / -1; }
+  .pulse-detector-options button, .detector-options button { min-width: 0; }
+  .pulse-console, .detector-console, .pulse-form, .detector-form { min-width: 0; grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 430px) {
+  .detector-workbench .detector-readouts, .detector-section .detector-readouts { grid-template-columns: minmax(0,1fr); }
+  .detector-readouts article { min-height: 0; }
+  .pulse-console-header { gap: 8px; }
+  .decay-index { gap: 0 16px; }
+  .decay-index a { font-size: 12px; }
+}
